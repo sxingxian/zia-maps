@@ -89,6 +89,16 @@ exported = {"type": "FeatureCollection", "features": [
 json.dump(exported, open(f"{t}/rel.geojson", "w"))
 PY
 $PY boundary.py "$T/rel.geojson" --code TT -o "$T/boundary.geojson" >/dev/null
+$PY - "$T" <<'PY'
+import json, subprocess, sys
+t = sys.argv[1]                       # no country area (border outside the extract): states are used
+j = json.load(open(f"{t}/rel.geojson"))
+j["features"][0]["properties"] = {"admin_level": "4", "ISO3166-2": "TT-01"}
+json.dump(j, open(f"{t}/states.geojson", "w"))
+out = subprocess.run([sys.executable, "boundary.py", f"{t}/states.geojson", "--code", "TT", "-o", f"{t}/b2.geojson"],
+                     check=True, capture_output=True, text=True).stdout
+assert "1 states" in out, out
+PY
 if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; then
   echo "a wrong relation must stop the build"; exit 1
 fi

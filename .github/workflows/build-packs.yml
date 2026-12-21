@@ -61,8 +61,8 @@ jobs:
         env:
           CODE: ${{ steps.c.outputs.code }}
         run: |
-          # The country's boundary relation, found by its ISO code (with its ways and nodes).
-          osmium tags-filter work/src.osm.pbf "r/ISO3166-1=$CODE" "r/ISO3166-1:alpha2=$CODE" -o work/rel.osm.pbf
+          # The country's boundary, found by its ISO code, and its states as a fallback (with ways and nodes).
+          osmium tags-filter work/src.osm.pbf "r/ISO3166-1=$CODE" "r/ISO3166-1:alpha2=$CODE" "r/admin_level=4" -o work/rel.osm.pbf
           osmium export work/rel.osm.pbf --geometry-types=polygon -o work/rel.geojson
           python pipeline/boundary.py work/rel.geojson --code "$CODE" -o work/boundary.geojson
           osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf
