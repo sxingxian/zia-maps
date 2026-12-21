@@ -6,6 +6,11 @@ T=$(mktemp -d)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BBOX=$($PY "$ROOT/tests/make_fixture.py" "$T/in")
 cd "$ROOT/pipeline"
+$PY - <<'PY'  # junk height tags seen in real OSM data must not crash the build
+from geo import parse_height
+assert parse_height({"height": "m"}) is None and parse_height({"height": " "}) is None
+assert parse_height({"height": "12 m"}) == 12 and parse_height({"building:levels": "3"}) == 3 * 3.2 + 1.5
+PY
 $PY extract.py "$T/in/town.osm" --bbox $BBOX --land "$T/in/land.geojson" -o "$T/features.json.gz"
 $PY build.py "$T/features.json.gz" -o "$T/build" 2>&1 | grep -E '^(island|area|street):'
 node compress.mjs "$T/build"
