@@ -220,6 +220,28 @@
         77.9,
         37.1
       ]
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "geofabrik": "australia-oceania/australia",
+      "bbox": [
+        112.9,
+        -43.7,
+        153.7,
+        -10.0
+      ]
+    },
+    {
+      "code": "NZ",
+      "name": "New Zealand",
+      "geofabrik": "australia-oceania/new-zealand",
+      "bbox": [
+        166.3,
+        -47.4,
+        178.6,
+        -34.3
+      ]
     }
   ]
 }
