@@ -49,11 +49,15 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    parks and woods (not fields, lawns or pitches), and street trees along ordinary roads.
 4. `pipeline/compress.mjs` Draco-compresses each tile (the `bpy` wheel ships without Draco,
    so Blender prints a harmless "Draco is not available" line at start).
-5. `pipeline/package.py` joins the regions and groups tiles into uncompressed zip blocks (8×8
-   street tiles, 4×4 area or island tiles, doubled for big countries to stay under GitHub's
-   1,000 files per release). Each zip holds `index.json` (its tiles' positions, sizes, SHA-256
-   and street trees). `manifest.json` (format 2) lists the archives with their SHA-256, so it
-   stays small, and is signed into `manifest.sig` with Ed25519.
+5. `pipeline/package.py` joins the regions and cuts each level into square zip blocks by size:
+   a block starts at 256×256 tiles and splits into four until it is under 40 MB (or one tile), so
+   the countryside stays in a few light blocks and a city becomes many phone-sized downloads.
+   Each zip holds `index.json` (its tiles' positions, sizes, SHA-256 and street trees).
+   `manifest.json` (format 3) lists the archives (`lod`, `size`, `block`, `bytes`, SHA-256) and is
+   signed into `manifest.sig` with Ed25519. A tile (i, j) is in the archive of its level whose
+   `block` equals (⌊i/size⌋, ⌊j/size⌋). GitHub allows 1,000 files per release, so archives are
+   named `<cc>_<lod>_<size>_<bi>_<bj>_rN.zip`: `_r1` files sit with the manifest in release
+   `<tag>`, `_rN` files in release `<tag>-rN`.
 
 **Coordinates:** metres east (x) and north (y) of the pack's `origin_lonlat`, in WGS84
 ellipsoidal Mercator with true scale at the origin's latitude (`pipeline/geo.py` `Proj`). It is

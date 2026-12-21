@@ -136,6 +136,28 @@ for lod in ("island", "area", "street"):
     assert a.keys() == b.keys(), (lod, a.keys() ^ b.keys())
     for f in a:
         assert len(a[f].get("trees", [])) == len(b[f].get("trees", [])), f
+PY
+# Blocks are cut by size and spread over releases: force both with a tiny limit and 3 per release.
+$PY package.py "$T"/parts/* --code TEST --name "Test town" --version test --origin $ORIGIN \
+  --target 30000 --per-release 3 -o "$T/release-small" >/dev/null
+$PY verify.py "$T/release-small" >/dev/null
+$PY - "$T" <<'PY'
+import json, re, sys
+t = sys.argv[1]
+sys.path.insert(0, "../tests"); from packtiles import tiles_of
+m = json.load(open(f"{t}/release-small/manifest.json"))
+arcs = m["archives"]
+assert m["format"] == 3 and len({a["size"] for a in arcs}) > 1, "expected blocks of several sizes"
+for a in arcs:
+    assert a["bytes"] <= 30000 + 2000 or a["tiles"] == 1, a  # zip headers and index.json add a little
+parts = {}
+for n, a in enumerate(arcs):
+    r = int(re.fullmatch(r"test_(island|area|street)_\d+_-?\d+_-?\d+_r(\d+)\.zip", a["file"])[2])
+    assert r == n // 3 + 1, a["file"]
+    parts[r] = parts.get(r, 0) + 1
+assert len(parts) > 1 and max(parts.values()) == 3, parts
+for lod in ("island", "area", "street"):
+    assert {x["file"] for x in tiles_of(f"{t}/release", lod)} == {x["file"] for x in tiles_of(f"{t}/release-small", lod)}, lod
 print("tests passed")
 PY
 rm -rf "$T"

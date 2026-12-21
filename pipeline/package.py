@@ -4,11 +4,16 @@ usage: python pipeline/package.py out/ [part2/ ...] --code SG --name Singapore -
 
 Several build dirs (one per region) are merged into one pack. A tile appears in exactly one.
 
-Tiles are grouped into blocks (a square of tiles per zoom level) and each block is one
-uncompressed zip: the glb tiles are already Draco-compressed. Each zip carries index.json: its
-tiles (position, size, SHA-256) and street trees. The manifest lists only the archives, so it
-stays small for big countries (Malaysia's per-tile manifest was 168 MB). This keeps a release under
-GitHub's 1,000-files limit (blocks grow for big countries until it does) and lets the phone fetch a neighbourhood in one request.
+Tiles are grouped into square blocks and each block is one uncompressed zip (the glb tiles are
+already Draco-compressed), so the phone fetches a neighbourhood in one request. Blocks are cut by
+size, not by a fixed grid: each level starts from 256x256-tile squares, and a square over
+TARGET_BYTES splits into four until it fits (or is one tile). The countryside stays in a few big,
+light blocks; a city becomes many phone-sized ones. Each zip carries index.json: its tiles
+(position, size, SHA-256) and street trees. The manifest lists only the archives, so it stays small.
+
+GitHub allows 1,000 files per release, so a big country spreads over several releases. The file
+name says which: name_rN.zip lives in release <tag> when N is 1 and <tag>-rN otherwise. The
+manifest and its signature are always in <tag>.
 
 If ZIA_MAP_SIGNING_KEY (an Ed25519 private key, PEM) is set, manifest.json is signed into
 manifest.sig (base64). The app checks it with the public key in keys/manifest-public.pem,
@@ -20,16 +25,28 @@ from collections import defaultdict
 from geo import LODS
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
-MAX_ARCHIVES = 900  # GitHub allows 1,000 assets per release; leave room for the manifest
+PER_RELEASE = 900  # GitHub allows 1,000 assets per release; leave room for the manifest
+TOP = 256  # tiles across the biggest block
+TARGET_BYTES = 40_000_000  # a comfortable download on mobile data
 
 
-def block_sizes(tiles):
-    """Start from each level's block size; double the level with most archives until they fit."""
-    size = {lod: LODS[lod]["block"] for lod in tiles}
-    count = lambda lod: len({(t["i"] // size[lod], t["j"] // size[lod]) for t in tiles[lod]})
-    while sum(count(l) for l in size) > MAX_ARCHIVES:
-        size[max(size, key=count)] *= 2
-    return size
+def blocks(tiles, target=TARGET_BYTES, top=TOP):
+    """Split each level's tiles into square blocks of at most `target` bytes.
+    Returns [(size, bi, bj, tiles)]: the block covers tiles i in [bi*size, (bi+1)*size)."""
+    out, todo = [], {}
+    for t in tiles:
+        todo.setdefault((t["i"] // top, t["j"] // top), []).append(t)
+    stack = [(top, bi, bj, g) for (bi, bj), g in todo.items()]
+    while stack:
+        size, bi, bj, group = stack.pop()
+        if size == 1 or sum(t["bytes"] for t in group) <= target:
+            out.append((size, bi, bj, group))
+            continue
+        half, kids = size // 2, {}
+        for t in group:
+            kids.setdefault((t["i"] // half, t["j"] // half), []).append(t)
+        stack += [(half, ci, cj, g) for (ci, cj), g in kids.items()]
+    return sorted(out, key=lambda b: (-b[0], b[1], b[2]))
 
 
 def sha(path):
@@ -49,6 +66,8 @@ def main():
     ap.add_argument("--features", help="features.json.gz, for the origin")
     ap.add_argument("--origin", nargs=2, type=float, help="the country's origin, instead of --features")
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--target", type=int, default=TARGET_BYTES, help="largest block in bytes (tests)")
+    ap.add_argument("--per-release", type=int, default=PER_RELEASE, help="archives per release (tests)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     code = a.code.lower()
@@ -71,27 +90,24 @@ def main():
     missing = [lod for lod in LODS if lod not in tiles]
     if missing:  # a half-built pack must never be published
         raise SystemExit(f"no {', '.join(missing)} tiles: that level did not build")
-    block = block_sizes(tiles)
-
     lods, archives = {}, []
     for lod, cfg in LODS.items():
-        blocks = defaultdict(list)
-        for t in sorted(tiles[lod], key=lambda t: t["file"]):
-            k = (t["i"] // block[lod], t["j"] // block[lod])
-            blocks[k].append(t)
-        for (bi, bj), group in sorted(blocks.items()):
-            name = f"{code}_{lod}_{bi}_{bj}.zip"
+        for size, bi, bj, group in blocks(tiles[lod], a.target):
+            part = len(archives) // a.per_release + 1
+            name = f"{code}_{lod}_{size}_{bi}_{bj}_r{part}.zip"
             path = os.path.join(a.out, name)
+            group.sort(key=lambda t: t["file"])
             with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
                 for t in group:
                     z.write(os.path.join(where[t["file"]], "tiles", t["file"]), t["file"])
-                z.writestr("index.json", json.dumps({"lod": lod, "block": [bi, bj], "tiles": group}, separators=(",", ":")))
-            archives.append({"file": name, "lod": lod, "block": [bi, bj], "tiles": len(group),
+                z.writestr("index.json", json.dumps({"lod": lod, "size": size, "block": [bi, bj], "tiles": group},
+                                                    separators=(",", ":")))
+            archives.append({"file": name, "lod": lod, "size": size, "block": [bi, bj], "tiles": len(group),
                              "bytes": os.path.getsize(path), "sha256": sha(path)})
-        lods[lod] = {"tile": cfg["tile"], "block": block[lod]}
+        lods[lod] = {"tile": cfg["tile"]}
 
     manifest = {
-        "format": 2,
+        "format": 3,
         "country": a.code.upper(),
         "name": a.name,
         "version": a.version,
@@ -115,7 +131,9 @@ def main():
         print("signed manifest")
     else:
         print("WARNING: ZIA_MAP_SIGNING_KEY not set, manifest is unsigned")
-    print(f"{len(archives)} archives, {manifest['bytes'] / 1e6:.1f} MB")
+    big = max((x["bytes"] for x in archives), default=0)
+    print(f"{len(archives)} archives in {(len(archives) - 1) // a.per_release + 1} release(s), "
+          f"{manifest['bytes'] / 1e6:.1f} MB, largest {big / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
