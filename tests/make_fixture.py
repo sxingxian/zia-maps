@@ -61,6 +61,17 @@ way([(-900, 650), (900, 650)], {"highway": "trunk", "tunnel": "yes"})
 way([(-600, -540), (600, -540)], {"highway": "footway"})
 way(rect(650, 200, 200, 150), {"leisure": "park"}, closed=True)
 way(rect(660, 280, 80, 60), {"natural": "wood"}, closed=True)  # stacked on the park
+way(rect(-560, 620, 40, 40), {"building": "office", "height": "120"}, closed=True)  # outline covered by parts
+way(rect(-560, 620, 40, 40), {"building:part": "yes", "height": "20"}, closed=True)  # podium
+way(rect(-550, 630, 20, 20), {"building:part": "yes", "height": "120", "min_height": "20", "building:colour": "#8899aa"}, closed=True)
+for k in range(6):  # a row of shophouses, untagged roofs -> pitched
+    way(rect(-400 + k * 6, 620, 6, 18), {"building": "terrace", "building:levels": "2"}, closed=True)
+way(rect(-300, 620, 20, 14), {"building": "house", "roof:shape": "hipped", "roof:colour": "#7a2e26"}, closed=True)
+way(rect(-250, 620, 30, 30), {"building": "mosque", "roof:shape": "dome", "height": "18", "roof:height": "8"}, closed=True)
+way(rect(-150, 620, 60, 16), {"building": "apartments", "name": "Blk 123", "building:levels": "12"}, closed=True)
+way(rect(-50, 700, 120, 80), {"leisure": "pitch"}, closed=True)  # open field: no trees
+for k in range(26):  # enough homes that this corner counts as town (street level)
+    way(rect(-480 + k * 17, 880, 10, 10), {"building": "house"}, closed=True)
 way(rect(700, 400, 40, 40), {"building": "yes", "height": "30"}, closed=True)
 way(rect(710, 410, 40, 40), {"building": "yes", "height": "30"}, closed=True)  # overlaps, same height
 way(rect(700, 230, 60, 40), {"natural": "water"}, closed=True)

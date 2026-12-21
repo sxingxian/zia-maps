@@ -24,6 +24,23 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    | street | 500 m  | everything, plus tree positions; only where there are 25+ buildings in the tile |
 
    The world view is the shared globe in the app, not part of a country pack.
+
+   Buildings (`pipeline/buildings.py`):
+   - **Parts:** where a building is mapped in parts (podium, tower, crown with `building:part`,
+     `min_height`), the parts are built instead of the outline.
+   - **Roofs:** `roof:shape` gabled, hipped, pyramidal and dome are built. Untagged small low houses
+     (shophouses, terraces, landed homes) get pitched tile roofs. Flat roofs get a 1 m parapet and, on
+     big roofs, rooftop plant boxes (street level only).
+   - **Looks:** each building gets a style (tower, office, residential, hdb, house, industrial, civic)
+     and a colour (`building:colour`, else a palette per style) in `COLOR_0`.
+
+   Materials are the contract with the app: `land`, `green`, `water`, `road`, `road_major`,
+   `wall_<style>`, `roof`, `roof_pitched`, `plant`. The app draws windows and floor lines on
+   `wall_*` with a shader (from each wall's position and direction), so they add no geometry.
+   `tests/render_check.py` previews tiles the same way.
+
+   Trees (street level, as instances in `street.json`): mapped `natural=tree`, trees scattered in
+   parks and woods (not fields, lawns or pitches), and street trees along ordinary roads.
 4. `pipeline/compress.mjs` Draco-compresses each tile (the `bpy` wheel ships without Draco,
    so Blender prints a harmless "Draco is not available" line at start).
 5. `pipeline/package.py` groups tiles into uncompressed zip blocks (8×8 street tiles, 4×4

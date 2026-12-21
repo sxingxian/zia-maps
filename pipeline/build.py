@@ -6,74 +6,31 @@ Lighting is not baked: the phone lights the tiles live from the real sun and moo
 Output: out/tiles/<lod>_<i>_<j>.glb and out/<lod>.json (tile list, tree positions).
 Then run pipeline/compress.mjs: the bpy wheel has no Draco library.
 """
-import argparse, gzip, hashlib, json, math, os, random, time
-
-import logging
+import argparse, gzip, hashlib, json, logging, math, os, random, time
 
 import bpy
-import mapbox_earcut as earcut
 import numpy as np
 import shapely
-from shapely.geometry import Polygon, box
+from shapely.geometry import Point, Polygon, box
 
+from buildings import WALL_MATS, add_building
 from geo import LODS, MAJOR, ROADS, level_rank
+from mesh import MeshBuf
 
-# Homelight palette (linear-ish sRGB). The app may restyle by material name.
-MATERIALS = {
-    "land": (0.93, 0.92, 0.89), "green": (0.62, 0.78, 0.55), "water": (0.55, 0.75, 0.86),
-    "road": (0.80, 0.80, 0.82), "road_major": (0.98, 0.86, 0.62),
-    "building": (0.96, 0.95, 0.93), "building_tall": (0.90, 0.92, 0.95),
-}
-TALL = 40  # metres: towers get their own material so the app can tint them
+# Material names are the contract with the app, which restyles each one (and draws windows on wall_*).
+# Base colours here are for previews; buildings take their colour from COLOR_0.
+GROUND = {"land": (0.93, 0.92, 0.89), "green": (0.62, 0.78, 0.55), "water": (0.55, 0.75, 0.86),
+          "road": (0.80, 0.80, 0.82), "road_major": (0.98, 0.86, 0.62)}
+MATERIALS = [*GROUND, *WALL_MATS, "roof", "roof_pitched", "plant"]
 # Ground layers sit a little apart so they don't flicker; coarser levels need bigger gaps.
 LAYER_Z = {"land": 0.0, "green": 0.04, "water": 0.06, "road": 0.10, "road_major": 0.14}
 Z_SCALE = {"street": 1, "area": 3, "island": 20}
+STREET_TREE_ROADS = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street",
+                     "primary_link", "secondary_link", "tertiary_link"}
 
 
 def polygons(rings_list):
     return [Polygon(r[0], r[1:]) for r in rings_list]
-
-
-class MeshBuf:
-    """Vertices, triangles and vertex colours for one material in one tile."""
-
-    def __init__(self):
-        self.v, self.f, self.c = [], [], []
-
-    def add_poly(self, poly, z, tint=1.0):
-        rings = [poly.exterior, *poly.interiors]
-        pts = [np.asarray(r.coords[:-1], dtype=np.float64) for r in rings]
-        pts = [p for p in pts if len(p) >= 3]
-        if not pts:
-            return
-        flat = np.concatenate(pts)
-        ends = np.cumsum([len(p) for p in pts]).astype(np.uint32)
-        tri = earcut.triangulate_float64(flat, ends)
-        if len(tri) == 0:
-            return
-        t = tri.reshape(-1, 3)
-        # Earcut doesn't promise a winding: turn every triangle to face up, or the phone
-        # (which draws front faces only) would show holes where a roof or lake should be.
-        a, b, c = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
-        down = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) < 0
-        t[down] = t[down][:, ::-1]
-        base = len(self.v)
-        self.v.extend((float(x), float(y), z) for x, y in flat)
-        self.c.extend([tint] * len(flat))
-        self.f.extend(map(tuple, (t + base).tolist()))
-
-    def add_walls(self, poly, h, tint):
-        # Exterior is counter-clockwise and holes clockwise (orient_polygons), so walls face outward.
-        for ring in [poly.exterior, *poly.interiors]:
-            c = ring.coords
-            for (x0, y0), (x1, y1) in zip(c[:-1], c[1:]):
-                b = len(self.v)
-                self.v.extend([(x0, y0, 0.0), (x1, y1, 0.0), (x1, y1, h), (x0, y0, h)])
-                self.c.extend([tint * 0.9] * 4)
-                self.f.append((b, b + 1, b + 2, b + 3))
-
-    def empty(self):
-        return not self.f
 
 
 def material(name):
@@ -82,7 +39,7 @@ def material(name):
         return m
     m = bpy.data.materials.new(name)
     bsdf = m.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*MATERIALS[name], 1)
+    bsdf.inputs["Base Color"].default_value = (*GROUND.get(name, (1, 1, 1)), 1)
     bsdf.inputs["Roughness"].default_value = 0.1 if name == "water" else 0.85
     return m
 
@@ -95,9 +52,9 @@ def export_tile(bufs, path):
         me = bpy.data.meshes.new(name)
         me.from_pydata(buf.v, [], buf.f)
         col = me.color_attributes.new("Col", "BYTE_COLOR", "POINT")
-        rgba = np.repeat(np.asarray(buf.c, dtype=np.float32), 4).reshape(-1, 4)
-        rgba[:, 3] = 1
-        col.data.foreach_set("color", rgba.ravel())
+        rgba = np.ones((len(buf.c), 4), dtype=np.float32)
+        rgba[:, :3] = np.asarray(buf.c, dtype=np.float32)
+        col.data.foreach_set("color_srgb", rgba.ravel())
         me.validate(clean_customdata=False)
         me.materials.append(material(name))
         ob = bpy.data.objects.new(name, me)
@@ -124,16 +81,17 @@ def prepare(feat, lod):
     cfg, rank = LODS[lod], level_rank(lod)
     tol = cfg["simplify"]
     b = []
-    for h, _kind, rg in feat["buildings"]:
+    for rec in feat["buildings"]:
+        rg = rec["g"]
         p = Polygon(rg[0], rg[1:])
-        if h < cfg["min_height"] or p.area < cfg["min_footprint"]:
+        if rec["h"] < cfg["min_height"] or p.area < cfg["min_footprint"]:
             continue
         if lod == "island":  # far away: towers as plain footprints, no courtyards
             p = Polygon(p.exterior)
         p = p.simplify(tol, preserve_topology=True)
         if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
             continue
-        b.append((shapely.orient_polygons(p), h))
+        b.append(({k: v for k, v in rec.items() if k != "g"}, shapely.orient_polygons(p)))
     keep = lambda g: g.area >= cfg["min_area"]
 
     def simp(ps):
@@ -144,37 +102,39 @@ def prepare(feat, lod):
 
     roads = [(c, layer, shapely.LineString(l)) for c, layer, l in feat["roads"]
              if level_rank(ROADS[c][1]) <= rank and len(l) >= 2]
+    greens = [(g["w"], Polygon(g["g"][0], g["g"][1:])) for g in feat["green"]]
     return {
         "buildings": no_shared_roofs(b),
         "land": simp(polygons(feat["land"])),
-        "green": simp(polygons(feat["green"])),
+        "green": simp([p for _, p in greens]),
+        "wooded": simp([p for w, p in greens if w]) if lod == "street" else [],
         "water": simp(polygons(feat["water"])),
         "roads": roads,
     }
 
 
 def no_shared_roofs(buildings):
-    """Cut away the part of a building that overlaps another of the same height.
+    """Cut away the part of a building that overlaps another with the same top and bottom.
 
     Duplicate or overlapping outlines are common in OSM; their roofs would sit in the same plane
-    and flicker. Taller buildings win; buildings of different heights may overlap (a podium and its tower).
+    and flicker. Taller buildings win; different heights may overlap (a podium and its tower).
     """
-    order = sorted(range(len(buildings)), key=lambda i: -buildings[i][1])
-    tree = shapely.STRtree([p for p, _ in buildings])
+    order = sorted(range(len(buildings)), key=lambda i: -buildings[i][0]["h"])
+    tree = shapely.STRtree([p for _, p in buildings])
     kept, out = set(), []
     for i in order:
-        p, h = buildings[i]
-        same = [buildings[j][0] for j in tree.query(p, predicate="intersects")
-                if j in kept and abs(buildings[j][1] - h) < 0.5]
+        rec, p = buildings[i]
+        same = [buildings[j][1] for j in tree.query(p, predicate="intersects")
+                if j in kept and abs(buildings[j][0]["h"] - rec["h"]) < 0.5]
         if same:
             rest = p.difference(shapely.union_all(same))
             if rest.area < 1:
                 continue
             for q in as_polys(rest):
                 if q.area >= 4:
-                    out.append((shapely.orient_polygons(q), h))
+                    out.append((rec, shapely.orient_polygons(q)))
         else:
-            out.append((p, h))
+            out.append((rec, p))
         kept.add(i)
     return out
 
@@ -187,16 +147,49 @@ def as_polys(g):
     return [p for p in getattr(g, "geoms", []) if p.geom_type == "Polygon"]
 
 
+def tile_trees(d, tb, i, j, nodes, bldg_union, road_union):
+    """Tree instances for one street tile: mapped trees, woods and parks, and street trees. [x, y, scale]."""
+    rnd = random.Random(i * 92821 ^ j * 68917)
+    out = [[x, y, round(rnd.uniform(0.8, 1.25), 2)] for x, y in nodes]
+    for idx in d["_wtree"].query(tb):
+        for p in as_polys(d["wooded"][idx].intersection(tb)):
+            x0, y0, x1, y1 = p.bounds
+            n = min(3000, int(p.area / 90))
+            for _ in range(n * 2):
+                if n <= 0:
+                    break
+                pt = Point(rnd.uniform(x0, x1), rnd.uniform(y0, y1))
+                if p.contains(pt) and not bldg_union.contains(pt):
+                    out.append([round(pt.x, 1), round(pt.y, 1), round(rnd.uniform(0.8, 1.3), 2)])
+                    n -= 1
+    for idx in d["_rtree"].query(tb):
+        c, layer, l = d["roads"][idx]
+        if c not in STREET_TREE_ROADS or layer > 0:
+            continue
+        off = ROADS[c][0] / 2 + 2.5
+        for side in (-1, 1):
+            try:
+                edge = l.offset_curve(side * off)
+            except Exception:
+                continue
+            for k in range(int(edge.length // 14)):
+                pt = edge.interpolate(7 + k * 14)
+                if tb.contains(pt) and not bldg_union.contains(pt) and not road_union.contains(pt):
+                    out.append([round(pt.x, 1), round(pt.y, 1), round(rnd.uniform(0.75, 1.1), 2)])
+    return out
+
+
 def build_lod(feat, lod, out_dir):
     cfg = LODS[lod]
     T = cfg["tile"]
     zs = Z_SCALE[lod]
     d = prepare(feat, lod)
     x0, y0, x1, y1 = feat["bbox_m"]
-    bpts = shapely.STRtree([p.representative_point() for p, _ in d["buildings"]])
+    bpts = shapely.STRtree([p.representative_point() for _, p in d["buildings"]])
     ground = {k: shapely.STRtree(d[k]) for k in ("land", "green", "water")}
-    rtree = shapely.STRtree([l for _, _, l in d["roads"]])
-    trees = np.asarray(feat["trees"], dtype=np.float64).reshape(-1, 2)
+    d["_rtree"] = rtree = shapely.STRtree([l for _, _, l in d["roads"]])
+    d["_wtree"] = shapely.STRtree(d["wooded"])
+    nodes = np.asarray(feat["trees"], dtype=np.float64).reshape(-1, 2)
 
     tiles = []
     for i in range(math.floor(x0 / T), math.ceil(x1 / T)):
@@ -215,27 +208,29 @@ def build_lod(feat, lod, out_dir):
                 c, layer, l = d["roads"][idx]
                 w = ROADS[c][0] * (1.6 if lod == "island" else 1)  # wider far away so they stay visible
                 groups["road_major" if c in MAJOR else "road"].append(l.buffer(w / 2, cap_style="flat", join_style="round", quad_segs=2))
+            unions = {}
             for k, polys in groups.items():
                 if polys:
-                    u = shapely.union_all(polys).intersection(tb)
+                    unions[k] = u = shapely.union_all(polys).intersection(tb)
                     for p in as_polys(u):
                         bufs[k].add_poly(shapely.orient_polygons(p), LAYER_Z[k] * zs)
             for idx in bi:
-                p, h = d["buildings"][idx]
-                rnd = random.Random(int(p.centroid.x * 7 + p.centroid.y * 13))
-                tint = rnd.uniform(0.86, 1.04)
-                k = "building_tall" if h >= TALL else "building"
-                bufs[k].add_poly(p, h, tint)
-                bufs[k].add_walls(p, h, tint)
+                rec, p = d["buildings"][idx]
+                add_building(bufs, rec, p, lod)
             name = f"{lod}_{i}_{j}.glb"
             info = export_tile(bufs, os.path.join(out_dir, "tiles", name))
             if not info:
                 continue
             entry = {"file": name, "i": i, "j": j, "x": i * T, "y": j * T, "size": T, **info}
-            if lod == "street" and len(trees):
-                m = (trees[:, 0] >= i * T) & (trees[:, 0] < (i + 1) * T) & (trees[:, 1] >= j * T) & (trees[:, 1] < (j + 1) * T)
-                if m.any():
-                    entry["trees"] = trees[m].round(1).tolist()
+            if lod == "street":
+                inside = nodes[(nodes[:, 0] >= i * T) & (nodes[:, 0] < (i + 1) * T) & (nodes[:, 1] >= j * T) & (nodes[:, 1] < (j + 1) * T)]
+                bu = shapely.union_all([d["buildings"][k][1] for k in bi]) if len(bi) else Polygon()
+                ru = shapely.union_all(list(unions.values())) if unions else Polygon()
+                shapely.prepare(bu)
+                shapely.prepare(ru)
+                t = tile_trees(d, tb, i, j, inside.round(1).tolist(), bu, ru)
+                if t:
+                    entry["trees"] = t
             tiles.append(entry)
     json.dump({"lod": lod, "tile": T, "block": cfg["block"], "tiles": tiles},
               open(os.path.join(out_dir, f"{lod}.json"), "w"), separators=(",", ":"))

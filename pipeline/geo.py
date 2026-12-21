@@ -34,6 +34,12 @@ GREEN = {
     "landuse": {"grass", "forest", "recreation_ground", "meadow", "village_green", "cemetery"},
     "natural": {"wood", "scrub", "grassland", "heath", "wetland"},
 }
+# Green areas that get trees. Fields, lawns and pitches stay open.
+WOODED = {
+    "leisure": {"park", "garden", "nature_reserve"},
+    "landuse": {"forest", "cemetery"},
+    "natural": {"wood", "scrub"},
+}
 WATER = {"natural": {"water", "bay"}, "waterway": {"riverbank", "dock"}, "landuse": {"reservoir", "basin"}}
 
 # Default heights (m) by building type when OSM has no height or levels.
@@ -42,6 +48,98 @@ HEIGHT = {"house": 7, "detached": 7, "terrace": 9, "residential": 36, "apartment
           "school": 15, "hospital": 30, "hotel": 40, "church": 14, "mosque": 14, "temple": 10,
           "garage": 4, "shed": 3, "roof": 5, "carport": 3}
 DEFAULT_HEIGHT = 10
+
+import re
+
+# Building looks. The phone draws windows and floors from these with a shader, so they cost no geometry.
+STYLES = ["tower", "office", "residential", "hdb", "house", "industrial", "civic"]
+INDUSTRIAL = {"industrial", "warehouse", "factory", "manufacture", "hangar", "storage_tank", "service"}
+CIVIC = {"school", "hospital", "church", "mosque", "temple", "civic", "public", "government", "university",
+         "college", "kindergarten", "museum", "train_station", "transportation", "stadium", "sports_hall"}
+HOUSE = {"house", "detached", "semidetached_house", "terrace", "bungalow", "shophouse", "hut", "cabin"}
+OFFICE = {"commercial", "office", "retail", "hotel", "mall", "supermarket"}
+RESIDENTIAL = {"apartments", "residential", "dormitory"}
+HDB_NAME = re.compile(r"^(blk|block)\s*\d", re.I)
+
+
+def building_style(tags, h):
+    b = tags.get("building") or tags.get("building:part") or "yes"
+    who = (tags.get("operator", "") + " " + tags.get("owner", "")).lower()
+    if (b in RESIDENTIAL or b == "yes") and ("housing & development" in who or "housing and development" in who
+                                             or HDB_NAME.match(tags.get("name", "")) or tags.get("residential") == "HDB"):
+        return "hdb"
+    if b in INDUSTRIAL:
+        return "industrial"
+    if b in CIVIC:
+        return "civic"
+    if h >= 40:
+        return "tower"
+    if b in HOUSE:
+        return "house"
+    if b in OFFICE:
+        return "office"
+    if b in RESIDENTIAL:
+        return "residential"
+    return "house" if h <= 12 else "office"
+
+
+CSS = {"white": "#f4f2ee", "black": "#2a2a2a", "grey": "#8e8e8e", "gray": "#8e8e8e", "silver": "#c0c0c0",
+       "red": "#b5483b", "maroon": "#7a2e26", "brown": "#8a5a3c", "orange": "#d9804a", "yellow": "#e8cf6a",
+       "beige": "#e3d6bd", "cream": "#efe6cf", "green": "#6f8f5a", "blue": "#5b7fa6", "lightblue": "#a9c6de",
+       "darkgray": "#5c5c5c", "lightgray": "#cfcfcf", "pink": "#e8b4b8", "tan": "#cdb391"}
+HEX = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
+
+
+def colour(v):
+    """OSM colour tag -> '#rrggbb' or None."""
+    if not v:
+        return None
+    v = v.strip().lower().split(";")[0]
+    if v in CSS:
+        return CSS[v]
+    m = HEX.match(v)
+    if not m:
+        return None
+    h = m.group(1)
+    return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h)
+
+
+def parse_metres(v):
+    if not v:
+        return None
+    try:
+        x = float(v.lower().replace("m", "").strip().split()[0].replace(",", "."))
+        return x if 0 <= x <= 1000 else None
+    except (ValueError, IndexError):
+        return None
+
+
+def min_height(tags):
+    m = parse_metres(tags.get("min_height"))
+    if m is not None:
+        return m
+    lv = tags.get("building:min_level")
+    try:
+        return float(lv) * 3.2 if lv else 0.0
+    except ValueError:
+        return 0.0
+
+
+ROOF_SHAPES = {"flat", "gabled", "hipped", "pyramidal", "skillion", "dome", "half-hipped", "mansard", "gambrel", "onion", "round"}
+
+
+def roof(tags):
+    """(shape, height in m or None). Shapes we can't build yet fall back to close ones."""
+    sh = (tags.get("roof:shape") or "").lower()
+    sh = {"half-hipped": "hipped", "mansard": "hipped", "gambrel": "gabled", "onion": "dome", "round": "gabled"}.get(sh, sh)
+    rh = parse_metres(tags.get("roof:height"))
+    if rh is None and tags.get("roof:levels"):
+        try:
+            rh = float(tags["roof:levels"]) * 2.5
+        except ValueError:
+            pass
+    return (sh if sh in ROOF_SHAPES else None, rh)
+
 
 ORDER = ["island", "area", "street"]  # coarse to fine
 
