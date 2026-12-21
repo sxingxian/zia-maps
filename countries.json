@@ -121,6 +121,50 @@
         127.4,
         -8.1
       ]
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "geofabrik": "asia/japan",
+      "bbox": [
+        122.9,
+        24.0,
+        146.0,
+        45.6
+      ]
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "geofabrik": "asia/south-korea",
+      "bbox": [
+        124.6,
+        33.1,
+        132.0,
+        38.7
+      ]
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "geofabrik": "asia/taiwan",
+      "bbox": [
+        118.1,
+        21.8,
+        122.1,
+        26.4
+      ]
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "geofabrik": "asia/china",
+      "bbox": [
+        73.5,
+        18.1,
+        134.8,
+        53.6
+      ]
     }
   ]
 }
