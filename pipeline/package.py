@@ -81,7 +81,10 @@ def main():
                 for t in json.load(open(p))["tiles"]:
                     assert t["file"] not in where, f"{t['file']} built twice"
                     where[t["file"]] = d
-                    tiles[lod].append(t)
+                    # Keep each entry as its JSON text plus what blocking needs: Japan's tiles as
+                    # Python dicts (street trees are lists of floats) ran the runner out of memory.
+                    tiles[lod].append({"i": t["i"], "j": t["j"], "bytes": t["bytes"], "file": t["file"],
+                                       "raw": json.dumps(t, separators=(",", ":"))})
     missing = [lod for lod in LODS if lod not in tiles]
     if missing:  # a half-built pack must never be published
         raise SystemExit(f"no {', '.join(missing)} tiles: that level did not build")
@@ -94,8 +97,8 @@ def main():
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
                 for t in group:
                     z.write(os.path.join(where[t["file"]], "tiles", t["file"]), t["file"])
-                z.writestr("index.json", json.dumps({"lod": lod, "size": size, "block": [bi, bj], "tiles": group},
-                                                    separators=(",", ":")))
+                head = json.dumps({"lod": lod, "size": size, "block": [bi, bj]}, separators=(",", ":"))[:-1]
+                z.writestr("index.json", head + ',"tiles":[' + ",".join(t["raw"] for t in group) + "]}")
             data = open(tmp, "rb").read()
             if out is None or packs[-1]["bytes"] + len(data) > a.pack_bytes:
                 if out:

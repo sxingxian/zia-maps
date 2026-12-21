@@ -142,7 +142,8 @@ def main():
     x1, y1 = p(e, n)
     clip = box(x0, y0, x1, y1)
     if a.boundary:
-        border = shapely.union_all([shapely.transform(shape(f["geometry"]), p.arr)
+        # make_valid: an OSM border can touch itself (China's did), which union_all refuses
+        border = shapely.union_all([shapely.make_valid(shapely.transform(shape(f["geometry"]), p.arr))
                                     for f in json.load(open(a.boundary))["features"]])
         clip = clip.intersection(border)
         x0, y0, x1, y1 = clip.bounds

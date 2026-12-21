@@ -16,7 +16,7 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240 # the Geofabrik download may wait up to about three hours
     permissions:
       contents: write # draft release that collects the regions
     outputs:
@@ -68,9 +68,10 @@ jobs:
         run: |
           mkdir -p data work src
           # Geofabrik turns runners away for a while when many runs download at once (curl 7), so
-          # back off for up to about 40 minutes before giving up.
+          # back off for up to about three hours before giving up. Once a month's extract is in the
+          # cache (per branch: main's runs can't see a feature branch's), it is never fetched again.
           get() {
-            for wait in 0 60 120 300 600 900; do
+            for wait in 0 120 300 600 1200 1800 2700 3600; do
               sleep $wait
               curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 -o "$1" "$2" && return 0
             done
@@ -100,8 +101,7 @@ jobs:
         id: regions
         env:
           ORIGIN: ${{ steps.c.outputs.origin }}
-          BBOX: ${{ steps.c.outputs.bbox }}
-        run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN --bbox $BBOX >> "$GITHUB_OUTPUT"
+        run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN >> "$GITHUB_OUTPUT"
       - name: Share the country with the region jobs
         uses: actions/cache/save@v4
         with:

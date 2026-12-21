@@ -140,7 +140,7 @@ def parse_metres(v):
         return None
     try:
         x = float(v.lower().replace("m", "").strip().split()[0].replace(",", "."))
-        return x if 0 <= x <= 1000 else None
+        return x if 0 <= x <= 1000 else None  # also drops nan
     except (ValueError, IndexError):
         return None
 
@@ -192,14 +192,9 @@ LODS = {
 
 def parse_height(tags):
     """Height in metres from OSM tags, or None."""
-    h = tags.get("height") or tags.get("building:height")
-    if h:
-        try:
-            v = float(h.lower().replace("m", "").strip().split()[0])
-            if 1 <= v <= 1000:
-                return v
-        except ValueError:
-            pass
+    v = parse_metres(tags.get("height") or tags.get("building:height"))  # junk like "m" or "" is None
+    if v is not None and v >= 1:
+        return v
     lv = tags.get("building:levels")
     if lv:
         try:

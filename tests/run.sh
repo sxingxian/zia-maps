@@ -6,6 +6,11 @@ T=$(mktemp -d)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BBOX=$($PY "$ROOT/tests/make_fixture.py" "$T/in")
 cd "$ROOT/pipeline"
+$PY - <<'PY'  # junk height tags seen in real OSM data must not crash the build
+from geo import parse_height
+assert parse_height({"height": "m"}) is None and parse_height({"height": " "}) is None
+assert parse_height({"height": "12 m"}) == 12 and parse_height({"building:levels": "3"}) == 3 * 3.2 + 1.5
+PY
 $PY extract.py "$T/in/town.osm" --bbox $BBOX --land "$T/in/land.geojson" -o "$T/features.json.gz"
 $PY build.py "$T/features.json.gz" -o "$T/build" 2>&1 | grep -E '^(island|area|street):'
 node compress.mjs "$T/build"
@@ -68,7 +73,7 @@ PY
 # The same town built in regions (as big countries are) must give the same tiles.
 read W S E N <<< "$BBOX"
 ORIGIN="$($PY -c "print(($W + $E) / 2, ($S + $N) / 2)")"
-$PY regions.py "$T/in/town.osm" --origin $ORIGIN --bbox $BBOX --unit 2000 --limit 150 | sed 's/^matrix=//' > "$T/regions.json"
+$PY regions.py "$T/in/town.osm" --origin $ORIGIN --unit 2000 --limit 150 | sed 's/^matrix=//' > "$T/regions.json"
 $PY - "$T" "$ORIGIN" <<'PY'
 import json, subprocess, sys
 t, origin = sys.argv[1], sys.argv[2].split()
@@ -76,8 +81,10 @@ rows = json.load(open(f"{t}/regions.json"))
 regions = [(j, n, r) for j in rows for n, r in enumerate(j["regions"])]
 assert len(rows) >= 2 and len(regions) >= 4, rows                # split into regions plus the island level
 assert any(len(j["regions"]) > 1 for j in rows), rows             # small regions share a job
+island = [r for j in rows if j["lods"] == "island" for r in j["regions"]]
+assert len(island) == 4, island  # the town sits on the origin, so it touches four 256 km squares
 for j, n, r in regions:
-    extra = ["--region", *r["region"].split()] if r["region"] else ["--only", "island"]
+    extra = ["--region", *r["region"].split()] + (["--only", "island"] if j["lods"] == "island" else [])
     subprocess.run([sys.executable, "extract.py", f"{t}/in/town.osm", "--bbox", *r["bbox"].split(), "--origin", *origin,
                     "--land", f"{t}/in/land.geojson", "-o", f"{t}/{j['id']}-{n}.json.gz", *extra], check=True, capture_output=True)
     subprocess.run([sys.executable, "build.py", f"{t}/{j['id']}-{n}.json.gz", "-o", f"{t}/parts/{j['id']}-{n}", "--lods", j["lods"]],
@@ -119,6 +126,15 @@ if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; 
   echo "a wrong relation must stop the build"; exit 1
 fi
 $PY extract.py "$T/in/town.osm" --bbox $BBOX --boundary "$T/boundary.geojson" -o "$T/west.json.gz" >/dev/null
+# A border that crosses itself (China's did) must still clip, not crash union_all.
+$PY - $BBOX "$T/bowtie.geojson" <<'PY'
+import json, sys
+w, s, e, n = map(float, sys.argv[1:5])
+ring = [[w - 1, s - 1], [e + 1, n + 1], [e + 1, s - 1], [w - 1, n + 1], [w - 1, s - 1]]
+json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+           "geometry": {"type": "Polygon", "coordinates": [ring]}}]}, open(sys.argv[5], "w"))
+PY
+$PY extract.py "$T/in/town.osm" --bbox $BBOX --boundary "$T/bowtie.geojson" -o "$T/bowtie.json.gz" >/dev/null
 $PY - "$T" <<'PY'
 import gzip, json, sys
 f = json.load(gzip.open(f"{sys.argv[1]}/west.json.gz", "rt"))
