@@ -4,7 +4,7 @@ usage: python pipeline/job.py --job JSON --origin LON LAT --pbf country.osm.pbf 
                               --land land-polygons-split-4326.zip -o work/build
 
 JSON is a row from regions.py: {"lods": "area,street", "regions": [{"region": "x0 y0 x1 y1", "bbox": "w s e n"}]}
-(region null for the island level). Small regions share a job so a country fits GitHub's
+(island jobs read 256 km squares with --only island). Small regions share a job so a country fits GitHub's
 256-job matrix; each still gets its own extract, so memory stays per region.
 """
 import argparse, glob, json, os, subprocess, sys
@@ -44,7 +44,9 @@ def main():
             os.remove(land)
         run("ogr2ogr", "-f", "GeoJSON", "-spat", w, s, e, nn, "-clipsrc", "spat_extent", land,
             f"/vsizip/{a.land}/land-polygons-split-4326/land_polygons.shp")
-        extra = ["--region", *r["region"].split()] if r["region"] else ["--only", "island"]
+        extra = ["--region", *r["region"].split()] if r["region"] else []
+        if job["lods"] == "island":
+            extra += ["--only", "island"]
         run(sys.executable, f"{HERE}/extract.py", clip, "--bbox", w, s, e, nn, "--origin", *a.origin,
             "--boundary", a.boundary, "--land", land, "-o", feats, *extra)
         out = os.path.join(a.out, str(n))

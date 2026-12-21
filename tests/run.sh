@@ -68,7 +68,7 @@ PY
 # The same town built in regions (as big countries are) must give the same tiles.
 read W S E N <<< "$BBOX"
 ORIGIN="$($PY -c "print(($W + $E) / 2, ($S + $N) / 2)")"
-$PY regions.py "$T/in/town.osm" --origin $ORIGIN --bbox $BBOX --unit 2000 --limit 150 | sed 's/^matrix=//' > "$T/regions.json"
+$PY regions.py "$T/in/town.osm" --origin $ORIGIN --unit 2000 --limit 150 | sed 's/^matrix=//' > "$T/regions.json"
 $PY - "$T" "$ORIGIN" <<'PY'
 import json, subprocess, sys
 t, origin = sys.argv[1], sys.argv[2].split()
@@ -76,8 +76,10 @@ rows = json.load(open(f"{t}/regions.json"))
 regions = [(j, n, r) for j in rows for n, r in enumerate(j["regions"])]
 assert len(rows) >= 2 and len(regions) >= 4, rows                # split into regions plus the island level
 assert any(len(j["regions"]) > 1 for j in rows), rows             # small regions share a job
+island = [r for j in rows if j["lods"] == "island" for r in j["regions"]]
+assert len(island) == 4, island  # the town sits on the origin, so it touches four 256 km squares
 for j, n, r in regions:
-    extra = ["--region", *r["region"].split()] if r["region"] else ["--only", "island"]
+    extra = ["--region", *r["region"].split()] + (["--only", "island"] if j["lods"] == "island" else [])
     subprocess.run([sys.executable, "extract.py", f"{t}/in/town.osm", "--bbox", *r["bbox"].split(), "--origin", *origin,
                     "--land", f"{t}/in/land.geojson", "-o", f"{t}/{j['id']}-{n}.json.gz", *extra], check=True, capture_output=True)
     subprocess.run([sys.executable, "build.py", f"{t}/{j['id']}-{n}.json.gz", "-o", f"{t}/parts/{j['id']}-{n}", "--lods", j["lods"]],

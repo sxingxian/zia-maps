@@ -101,8 +101,7 @@ jobs:
         id: regions
         env:
           ORIGIN: ${{ steps.c.outputs.origin }}
-          BBOX: ${{ steps.c.outputs.bbox }}
-        run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN --bbox $BBOX >> "$GITHUB_OUTPUT"
+        run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN >> "$GITHUB_OUTPUT"
       - name: Share the country with the region jobs
         uses: actions/cache/save@v4
         with:
