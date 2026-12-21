@@ -9,7 +9,8 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
-from geo import GREEN, HEIGHT, DEFAULT_HEIGHT, ROADS, WATER, Proj, parse_height
+from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, ROADS, WATER, WOODED, Proj, building_style, colour, min_height,
+                 parse_height, roof)
 
 WKB = osmium.geom.WKBFactory()
 
@@ -22,7 +23,7 @@ class Reader(osmium.SimpleHandler):
     def __init__(self, proj, clip):
         super().__init__()
         self.p, self.clip = proj, clip
-        self.buildings, self.green, self.water, self.roads, self.trees = [], [], [], [], []
+        self.buildings, self.parts, self.green, self.water, self.roads, self.trees = [], [], [], [], [], []
 
     def _geom(self, raw):
         g = shapely.transform(wkb.loads(raw, hex=True), self.p.arr)
@@ -52,6 +53,8 @@ class Reader(osmium.SimpleHandler):
         kind = None
         if t.get("building") and t.get("building") != "no":
             kind = "building"
+        elif t.get("building:part") and t.get("building:part") != "no":
+            kind = "part"
         elif matches(t, WATER):
             kind = "water"
         elif matches(t, GREEN):
@@ -64,11 +67,33 @@ class Reader(osmium.SimpleHandler):
             return
         if g is None or g.geom_type not in ("Polygon", "MultiPolygon"):
             return
-        if kind == "building":
-            h = parse_height(t) or HEIGHT.get(t.get("building"), DEFAULT_HEIGHT)
-            self.buildings.append([round(h, 1), t.get("building"), g])
+        if kind in ("building", "part"):
+            b = t.get("building") or t.get("building:part")
+            h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
+            z0 = min(min_height(t), h - 1)
+            shape, rh = roof(t)
+            rec = {"h": round(h, 1), "z0": round(max(z0, 0), 1), "s": building_style(t, h),
+                   "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
+            (self.buildings if kind == "building" else self.parts).append((rec, g))
+        elif kind == "green":
+            self.green.append((matches(t, WOODED), g))
         else:
-            getattr(self, kind).append(g)
+            self.water.append(g)
+
+
+def with_parts(outlines, parts):
+    """OSM's 3D convention: when parts (podium, tower, crown) cover a building, draw the parts, not the outline."""
+    if not parts:
+        return outlines
+    tree = shapely.STRtree([g for _, g in parts])
+    out = []
+    for rec, g in outlines:
+        inside = [parts[i][1] for i in tree.query(g, predicate="intersects")
+                  if g.contains(parts[i][1].representative_point())]
+        if inside and shapely.union_all(inside).intersection(g).area >= 0.8 * g.area:
+            continue
+        out.append((rec, g))
+    return out + parts
 
 
 def rings(g):
@@ -116,8 +141,8 @@ def main():
         "bbox_m": [round(v, 1) for v in (x0, y0, x1, y1)],
         "land": rings(land),
         "water": [rg for g in r.water for rg in rings(g)],
-        "green": [rg for g in r.green for rg in rings(g)],
-        "buildings": [[h, k, rg] for h, k, g in r.buildings for rg in rings(g)],
+        "green": [{"w": w, "g": rg} for w, g in r.green for rg in rings(g)],
+        "buildings": [{**rec, "g": rg} for rec, g in with_parts(r.buildings, r.parts) for rg in rings(g)],
         "roads": [[c, layer, l] for c, layer, g in r.roads for l in line(g)],
         "trees": r.trees,
     }
