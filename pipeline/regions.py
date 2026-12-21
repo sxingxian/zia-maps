@@ -81,18 +81,24 @@ def main():
     c = Count(p, a.unit)
     c.apply_file(a.pbf, locations=True)
     regions = split(c.cells, a.unit, a.limit)
-    rows = []
-    for n, (x0, y0, size, w) in enumerate(regions):
+    # Island-rich countries make many small regions: pack them into jobs of up to LIMIT
+    # (first fit, biggest first), so the matrix stays under GitHub's 256 jobs.
+    jobs = []
+    for x0, y0, size, w in sorted(regions, key=lambda r: -r[3]):
         lw, ls = p.inv(x0 - MARGIN, y0 - MARGIN)
         le, ln = p.inv(x0 + size + MARGIN, y0 + size + MARGIN)
-        rows.append({"id": f"r{n:03d}", "lods": "area,street", "weight": w,
-                     "region": f"{x0} {y0} {x0 + size} {y0 + size}",
-                     "bbox": " ".join(f"{v:.5f}" for v in (lw, ls, le, ln))})
-    rows.append({"id": "island", "lods": "island", "weight": sum(c.cells.values()), "region": "",
-                 "bbox": " ".join(str(v) for v in a.bbox)})
+        r = {"region": f"{x0} {y0} {x0 + size} {y0 + size}", "bbox": " ".join(f"{v:.5f}" for v in (lw, ls, le, ln))}
+        job = next((j for j in jobs if j["weight"] + w <= a.limit), None)
+        if job is None:
+            job = {"id": f"j{len(jobs):03d}", "lods": "area,street", "weight": 0, "regions": []}
+            jobs.append(job)
+        job["weight"] += w
+        job["regions"].append(r)
+    rows = jobs + [{"id": "island", "lods": "island", "weight": sum(c.cells.values()),
+                    "regions": [{"region": None, "bbox": " ".join(str(v) for v in a.bbox)}]}]
     if len(rows) > 250:
-        sys.exit(f"{len(rows)} regions is past GitHub's 256 jobs per matrix: raise --limit or --unit")
-    print(f"{len(rows) - 1} regions, {sum(c.cells.values())} features", file=sys.stderr)
+        sys.exit(f"{len(rows)} jobs is past GitHub's 256 per matrix: raise --limit")
+    print(f"{len(regions)} regions in {len(jobs)} jobs, {sum(c.cells.values())} features", file=sys.stderr)
     print("matrix=" + json.dumps(rows))
 
 
