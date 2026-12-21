@@ -119,6 +119,15 @@ if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; 
   echo "a wrong relation must stop the build"; exit 1
 fi
 $PY extract.py "$T/in/town.osm" --bbox $BBOX --boundary "$T/boundary.geojson" -o "$T/west.json.gz" >/dev/null
+# A border that crosses itself (China's did) must still clip, not crash union_all.
+$PY - $BBOX "$T/bowtie.geojson" <<'PY'
+import json, sys
+w, s, e, n = map(float, sys.argv[1:5])
+ring = [[w - 1, s - 1], [e + 1, n + 1], [e + 1, s - 1], [w - 1, n + 1], [w - 1, s - 1]]
+json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+           "geometry": {"type": "Polygon", "coordinates": [ring]}}]}, open(sys.argv[5], "w"))
+PY
+$PY extract.py "$T/in/town.osm" --bbox $BBOX --boundary "$T/bowtie.geojson" -o "$T/bowtie.json.gz" >/dev/null
 $PY - "$T" <<'PY'
 import gzip, json, sys
 f = json.load(gzip.open(f"{sys.argv[1]}/west.json.gz", "rt"))
