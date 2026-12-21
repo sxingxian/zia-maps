@@ -1,46 +1,117 @@
-name: Build map packs
+name: Build map pack
+# One country per run. Big countries are split into regions that build in parallel, then joined
+# into one signed pack. Monthly runs come from monthly.yml, which starts this for every country.
 on:
-  schedule:
-    - cron: "0 18 2 * *" # 02:00 Singapore time on the 3rd, after Geofabrik's monthly refresh
   workflow_dispatch:
     inputs:
-      countries:
-        description: "Country codes, comma separated (blank = every country in countries.json)"
-        required: false
-        default: ""
+      country:
+        description: "Country code from countries.json, such as SG or MY"
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: build-packs
+  group: build-pack-${{ inputs.country }}
   cancel-in-progress: false
+
 jobs:
-  plan:
+  prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # draft release that collects the regions
     outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+      matrix: ${{ steps.regions.outputs.matrix }}
+      code: ${{ steps.c.outputs.code }}
+      name: ${{ steps.c.outputs.name }}
+      origin: ${{ steps.c.outputs.origin }}
+      month: ${{ steps.month.outputs.key }}
+      tag: ${{ steps.draft.outputs.tag }}
+      version: ${{ steps.draft.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - id: m
+      - id: c
         env:
-          WANT: ${{ inputs.countries }}
-        run: python3 pipeline/matrix.py >> "$GITHUB_OUTPUT"
+          WANT: ${{ inputs.country }}
+        run: python3 pipeline/country.py >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+          pip install $(grep -E '^(osmium|shapely)==' requirements.txt)
+      - name: Month key
+        id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Coastline cache
+        uses: actions/cache@v4
+        with:
+          path: data/land-polygons-split-4326.zip
+          key: land-${{ steps.month.outputs.key }}
+      - name: Download map data
+        env:
+          GEOFABRIK: ${{ steps.c.outputs.geofabrik }}
+        run: |
+          mkdir -p data work
+          [ -f data/land-polygons-split-4326.zip ] || curl -fsSL --retry 3 -o data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          curl -fsSL --retry 3 -o work/src.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
+          curl -fsSL --retry 3 -o work/src.md5 "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf.md5"
+          echo "$(cut -d' ' -f1 work/src.md5)  work/src.osm.pbf" | md5sum -c -
+      - name: Cut out the country
+        env:
+          CODE: ${{ steps.c.outputs.code }}
+          REL: ${{ steps.c.outputs.relation }}
+        run: |
+          osmium getid -r work/src.osm.pbf "r$REL" -o work/rel.osm.pbf
+          osmium export work/rel.osm.pbf --geometry-types=polygon -o work/rel.geojson
+          python pipeline/boundary.py work/rel.geojson --code "$CODE" -o work/boundary.geojson
+          osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf
+          rm work/src.osm.pbf work/rel.osm.pbf
+      - name: Plan regions
+        id: regions
+        env:
+          ORIGIN: ${{ steps.c.outputs.origin }}
+          BBOX: ${{ steps.c.outputs.bbox }}
+        run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN --bbox $BBOX >> "$GITHUB_OUTPUT"
+      - name: Share the country with the region jobs
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/country.osm.pbf
+            work/boundary.geojson
+          key: country-${{ steps.c.outputs.code }}-${{ github.run_id }}
+      - name: Draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.c.outputs.code }}
+          NAME: ${{ steps.c.outputs.name }}
+        run: |
+          VERSION="$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          TAG="$(echo "$CODE" | tr '[:upper:]' '[:lower:]')-$VERSION"
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$NAME $VERSION" \
+            --notes "3D map pack for $NAME, built from OpenStreetMap data. © OpenStreetMap contributors (ODbL)."
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  build:
-    needs: plan
+  region:
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 340
     permissions:
-      contents: write # create the release for this country
+      contents: write # upload this region's tiles to the draft release
     strategy:
-      fail-fast: false
-      max-parallel: 8
+      fail-fast: true
+      max-parallel: 20
       matrix:
-        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
     env:
-      CODE: ${{ matrix.code }}
-      NAME: ${{ matrix.name }}
-      GEOFABRIK: ${{ matrix.geofabrik }}
+      ORIGIN: ${{ needs.prepare.outputs.origin }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      ID: ${{ matrix.id }}
       BBOX: ${{ matrix.bbox }}
+      REGION: ${{ matrix.region }}
+      LODS: ${{ matrix.lods }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,65 +128,109 @@ jobs:
           sudo apt-get install -yq osmium-tool gdal-bin libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1
           pip install -r requirements.txt
           npm ci
-      - name: Month key
-        id: month
-        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-      - name: Coastline cache
-        uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/country.osm.pbf
+            work/boundary.geojson
+          key: country-${{ needs.prepare.outputs.code }}-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
         with:
           path: data/land-polygons-split-4326.zip
-          key: land-${{ steps.month.outputs.key }}
-      - name: Download map data
-        run: |
-          mkdir -p data work
-          [ -f data/land-polygons-split-4326.zip ] || curl -fsSL --retry 3 -o data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
-          curl -fsSL --retry 3 -o work/src.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
-          curl -fsSL --retry 3 -o work/src.md5 "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf.md5"
-          echo "$(cut -d' ' -f1 work/src.md5)  work/src.osm.pbf" | md5sum -c -
-      - name: Clip to country
+          key: land-${{ needs.prepare.outputs.month }}
+          fail-on-cache-miss: true
+      - name: Clip to region
         run: |
           read W S E N <<< "$BBOX"
-          osmium extract -b "$W,$S,$E,$N" --strategy smart -o work/clip.osm.pbf work/src.osm.pbf
+          if [ -n "$REGION" ]; then
+            osmium extract -b "$W,$S,$E,$N" --strategy smart -o work/clip.osm.pbf work/country.osm.pbf
+          else
+            mv work/country.osm.pbf work/clip.osm.pbf
+          fi
           ogr2ogr -f GeoJSON -spat $W $S $E $N -clipsrc spat_extent work/land.geojson \
             /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
       - name: Extract
-        run: cd pipeline && python extract.py ../work/clip.osm.pbf --bbox $BBOX --land ../work/land.geojson -o ../work/features.json.gz
+        run: |
+          if [ -n "$REGION" ]; then EXTRA="--region $REGION"; else EXTRA="--only island"; fi
+          cd pipeline && python extract.py ../work/clip.osm.pbf --bbox $BBOX --origin $ORIGIN \
+            --boundary ../work/boundary.geojson --land ../work/land.geojson -o ../work/features.json.gz $EXTRA
       - name: Build tiles in Blender
         run: |
           set -o pipefail
-          cd pipeline && python build.py ../work/features.json.gz -o ../work/build 2>&1 | grep -v -E 'Draco is not available|MeshOptimizer|^\s*$'
+          cd pipeline && python build.py ../work/features.json.gz -o ../work/build --lods "$LODS" 2>&1 \
+            | grep -v -E 'Draco is not available|MeshOptimizer|^\s*$'
       - name: Keep the extract for debugging
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: features-${{ matrix.code }}
+          name: features-${{ matrix.id }}
           path: work/features.json.gz
           retention-days: 7
       - name: Compress
         run: node pipeline/compress.mjs work/build
+      - name: Upload region
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -C work/build -cf "work/part-$ID.tar" .
+          gh release upload "$TAG" "work/part-$ID.tar" --clobber
+
+  assemble:
+    needs: [prepare, region]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # publish the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      CODE: ${{ needs.prepare.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^cryptography==' requirements.txt)
+      - name: Join the regions
+        run: |
+          gh release download "$TAG" -p 'part-*.tar' -D work
+          for f in work/part-*.tar; do d="work/parts/$(basename "$f" .tar)"; mkdir -p "$d"; tar -xf "$f" -C "$d"; rm "$f"; done
       - name: Package and sign
-        id: pkg
         env:
           ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }}
+          NAME: ${{ needs.prepare.outputs.name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ORIGIN: ${{ needs.prepare.outputs.origin }}
         run: |
-          VERSION="$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           cd pipeline
-          python package.py ../work/build --code "$CODE" --name "$NAME" --version "$VERSION" --features ../work/features.json.gz -o ../release
+          python package.py ../work/parts/*/ --code "$CODE" --name "$NAME" --version "$VERSION" --origin $ORIGIN -o ../release
           if [ -f ../keys/manifest-public.pem ] && [ -f ../release/manifest.sig ]; then
             python verify.py ../release --public ../keys/manifest-public.pem
           else
             python verify.py ../release
           fi
-      - name: Publish release
+      - name: Publish
+        run: |
+          gh release upload "$TAG" release/*
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | startswith(\"part-\")) | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
+          gh release edit "$TAG" --draft=false
+          # Keep the two newest published releases for this country.
+          code=$(echo "$CODE" | tr '[:upper:]' '[:lower:]')
+          gh release list --limit 200 --exclude-drafts --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | startswith(\"$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+
+  cleanup:
+    needs: [prepare, region, assemble]
+    if: failure() && needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the unfinished draft
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.pkg.outputs.version }}
-        run: |
-          code=$(echo "$CODE" | tr '[:upper:]' '[:lower:]')
-          tag="$code-$VERSION"
-          gh release create "$tag" release/* --title "$NAME $VERSION" \
-            --notes "3D map pack for $NAME, built from OpenStreetMap data. © OpenStreetMap contributors (ODbL)."
-          # Keep the two newest releases for this country.
-          gh release list --limit 200 --json tagName,createdAt --jq "[.[] | select(.tagName | startswith(\"$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
-            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release delete "$TAG" --yes --repo "$GITHUB_REPOSITORY"

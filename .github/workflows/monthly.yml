@@ -1,0 +1,20 @@
+name: Monthly map builds
+# Starts "Build map pack" for every country in countries.json, after Geofabrik's monthly refresh.
+on:
+  schedule:
+    - cron: "0 18 2 * *" # 02:00 Singapore time on the 3rd
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write # start the per-country runs
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for code in $(python3 -c "import json; print(' '.join(c['code'] for c in json.load(open('countries.json'))['countries']))"); do
+            gh workflow run build-packs.yml --ref "$GITHUB_REF_NAME" -f country="$code"
+          done

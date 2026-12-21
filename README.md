@@ -8,10 +8,16 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
 
 ## How a pack is built
 
-`.github/workflows/build-packs.yml`, one job per country in `countries.json`:
+`.github/workflows/build-packs.yml`, one run per country in `countries.json`:
 
-1. Download the country's Geofabrik extract (checked against its MD5) and the coastline
-   polygons from osmdata.openstreetmap.de, then clip both to the country's box.
+1. **Prepare:** download the country's Geofabrik extract (checked against its MD5) and the
+   coastline polygons from osmdata.openstreetmap.de. Cut the country out with its OSM boundary
+   relation (`pipeline/boundary.py`), so neighbours sharing the extract stay out.
+   `pipeline/regions.py` then splits the country into regions small enough for one runner
+   (squares from 256 km down to 8 km, by count of buildings and roads; open sea is skipped).
+   Each region is a parallel job that builds the area and street levels; one more job builds the
+   island level for the whole country from big features only. All share the country's origin,
+   so their tiles line up. Regions upload to a draft release; the last job joins them.
 2. `pipeline/extract.py` keeps buildings (height from `height`, `building:levels`, or a default
    by type), roads, parks, water, trees and land, in local metres around the country's centre.
 3. `pipeline/build.py` runs Blender (the `bpy` module, headless) and writes a glb per tile for
@@ -43,17 +49,20 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    parks and woods (not fields, lawns or pitches), and street trees along ordinary roads.
 4. `pipeline/compress.mjs` Draco-compresses each tile (the `bpy` wheel ships without Draco,
    so Blender prints a harmless "Draco is not available" line at start).
-5. `pipeline/package.py` groups tiles into uncompressed zip blocks (8×8 street tiles, 4×4
-   area or island tiles), writes `manifest.json` with the SHA-256 of every archive and tile,
+5. `pipeline/package.py` joins the regions and groups tiles into uncompressed zip blocks (8×8
+   street tiles, 4×4 area or island tiles, doubled for big countries to stay under GitHub's
+   1,000 files per release), writes `manifest.json` with the SHA-256 of every archive and tile,
    and signs it into `manifest.sig` with Ed25519.
 
 Lighting isn't baked: the phone lights tiles live from the real sun and moon.
 
 ## Running it
 
-- **Every month:** automatic, on the 3rd at 02:00 Singapore time.
-- **By hand:** Actions → Build map packs → Run workflow, optionally with country codes such as `SG`.
-- **Add a country:** add it to `countries.json` with its Geofabrik path and bounding box.
+- **Every month:** automatic, on the 3rd at 02:00 Singapore time (`monthly.yml` starts one run
+  per country).
+- **By hand:** Actions → Build map pack → Run workflow, with a country code such as `SG`.
+- **Add a country:** add it to `countries.json` with its Geofabrik path, boundary relation id and
+  bounding box.
 - Each country keeps its two newest releases. Older ones are deleted.
 
 ## One-time setup: signing key

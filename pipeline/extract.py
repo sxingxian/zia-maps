@@ -1,6 +1,11 @@
 """Read an OSM extract and write the features the 3D build needs, in local metres.
 
 usage: python pipeline/extract.py COUNTRY.osm.pbf --bbox W S E N [--land land.geojson] -o features.json.gz
+       [--origin LON LAT] [--boundary country.geojson] [--region X0 Y0 X1 Y1] [--only island]
+
+Big countries are built in regions: --region is the square (in the country's metres) whose
+tiles this run builds; --bbox should reach a little past it so edge buildings are whole.
+--only island keeps just what the island level draws, so it can read a whole country.
 """
 import argparse, gzip, json
 
@@ -9,8 +14,8 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
-from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, ROADS, WATER, WOODED, Proj, building_style, colour, min_height,
-                 parse_height, roof)
+from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, ROADS, WATER, WOODED, Proj, building_style, colour,
+                 level_rank, min_height, parse_height, roof)
 
 WKB = osmium.geom.WKBFactory()
 
@@ -20,9 +25,10 @@ def matches(tags, table):
 
 
 class Reader(osmium.SimpleHandler):
-    def __init__(self, proj, clip):
+    def __init__(self, proj, clip, only=None):
         super().__init__()
-        self.p, self.clip = proj, clip
+        self.p, self.clip, self.only = proj, clip, only and LODS[only]
+        self.rank = level_rank(only) if only else 99
         self.buildings, self.parts, self.green, self.water, self.roads, self.trees = [], [], [], [], [], []
 
     def _geom(self, raw):
@@ -31,7 +37,7 @@ class Reader(osmium.SimpleHandler):
         return None if g.is_empty else g
 
     def node(self, n):
-        if n.tags.get("natural") == "tree" and n.location.valid():
+        if n.tags.get("natural") == "tree" and n.location.valid() and not self.only:
             x, y = self.p(n.location.lon, n.location.lat)
             if self.clip.contains(shapely.Point(x, y)):
                 self.trees.append([round(x, 1), round(y, 1)])
@@ -39,6 +45,8 @@ class Reader(osmium.SimpleHandler):
     def way(self, w):
         cls = w.tags.get("highway")
         if cls not in ROADS or w.tags.get("tunnel") in ("yes", "building_passage") or w.tags.get("area") == "yes":
+            return
+        if level_rank(ROADS[cls][1]) > self.rank:
             return
         try:
             g = self._geom(WKB.create_linestring(w))
@@ -67,9 +75,13 @@ class Reader(osmium.SimpleHandler):
             return
         if g is None or g.geom_type not in ("Polygon", "MultiPolygon"):
             return
+        if self.only and g.area < (self.only["min_footprint"] if kind in ("building", "part") else self.only["min_area"]):
+            return
         if kind in ("building", "part"):
             b = t.get("building") or t.get("building:part")
             h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
+            if self.only and h < self.only["min_height"]:
+                return
             z0 = min(min_height(t), h - 1)
             shape, rh = roof(t)
             rec = {"h": round(h, 1), "z0": round(max(z0, 0), 1), "s": building_style(t, h),
@@ -119,14 +131,24 @@ def main():
     ap.add_argument("--bbox", nargs=4, type=float, required=True)
     ap.add_argument("--land", help="land polygons GeoJSON (EPSG:4326) clipped to the bbox")
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--origin", nargs=2, type=float, help="the country's origin (default: bbox centre)")
+    ap.add_argument("--boundary", help="country outline GeoJSON (EPSG:4326): keeps neighbours out")
+    ap.add_argument("--region", nargs=4, type=float, help="build only tiles in this box, in metres")
+    ap.add_argument("--only", choices=["island"])
     a = ap.parse_args()
     w, s, e, n = a.bbox
-    p = Proj((w + e) / 2, (s + n) / 2)
+    p = Proj(*(a.origin or ((w + e) / 2, (s + n) / 2)))
     x0, y0 = p(w, s)
     x1, y1 = p(e, n)
     clip = box(x0, y0, x1, y1)
+    if a.boundary:
+        border = shapely.union_all([shapely.transform(shape(f["geometry"]), p.arr)
+                                    for f in json.load(open(a.boundary))["features"]])
+        clip = clip.intersection(border)
+        x0, y0, x1, y1 = clip.bounds
+    shapely.prepare(clip)
 
-    r = Reader(p, clip)
+    r = Reader(p, clip, a.only)
     r.apply_file(a.pbf, locations=True)
 
     if a.land:
@@ -139,6 +161,8 @@ def main():
     out = {
         "origin": [p.lon0, p.lat0],
         "bbox_m": [round(v, 1) for v in (x0, y0, x1, y1)],
+        **({"tiles_m": [max(a.region[0], x0), max(a.region[1], y0), min(a.region[2], x1), min(a.region[3], y1)]}
+           if a.region else {}),
         "land": rings(land),
         "water": [rg for g in r.water for rg in rings(g)],
         "green": [{"w": w, "g": rg} for w, g in r.green for rg in rings(g)],

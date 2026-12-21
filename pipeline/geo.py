@@ -1,9 +1,10 @@
 """Shared settings: projection, feature classes and zoom levels."""
 import colorsys, math
 
-# Local metres around the country's centre: x east, y north.
-# shortcut: equirectangular is fine for small countries (SG error < 0.1%).
-# Large countries (ID, MY) need a per-country transverse Mercator before rollout.
+# Local metres around the country's centre: x east, y north. One origin per country, so
+# every region of a country lands on the same grid. The phone uses the same formula for GPS,
+# so positions are exact; shapes stretch by cos(lat)/cos(lat0): 0.6% at Malaysia's edges.
+# shortcut: past ~8 degrees of latitude from the origin (Indonesia), switch to transverse Mercator.
 class Proj:
     def __init__(self, lon0, lat0):
         self.lon0, self.lat0 = lon0, lat0
@@ -12,6 +13,9 @@ class Proj:
 
     def __call__(self, lon, lat):
         return ((lon - self.lon0) * self.kx, (lat - self.lat0) * self.ky)
+
+    def inv(self, x, y):
+        return (self.lon0 + x / self.kx, self.lat0 + y / self.ky)
 
     def arr(self, xy):
         """Nx2 array of lon/lat -> Nx2 metres, for shapely.transform."""
