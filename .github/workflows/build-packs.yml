@@ -81,7 +81,16 @@ jobs:
       - name: Extract
         run: cd pipeline && python extract.py ../work/clip.osm.pbf --bbox $BBOX --land ../work/land.geojson -o ../work/features.json.gz
       - name: Build tiles in Blender
-        run: cd pipeline && python build.py ../work/features.json.gz -o ../work/build 2>&1 | grep -E '^(island|area|street):'
+        run: |
+          set -o pipefail
+          cd pipeline && python build.py ../work/features.json.gz -o ../work/build 2>&1 | grep -v -E 'Draco is not available|MeshOptimizer|^\s*$'
+      - name: Keep the extract for debugging
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: features-${{ matrix.code }}
+          path: work/features.json.gz
+          retention-days: 7
       - name: Compress
         run: node pipeline/compress.mjs work/build
       - name: Package and sign

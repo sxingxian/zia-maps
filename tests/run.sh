@@ -27,7 +27,9 @@ assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])
 sys.path.insert(0, ".")
-from build import prepare
+from build import prepare, valid
+from shapely.geometry import Polygon
+assert valid(Polygon([(0, 0), (40, 20), (40, 0), (0, 30)])).is_valid  # self-crossing outline is fixed, not fatal
 import shapely
 for lod in ("street", "area"):
     d = prepare(f, lod)
