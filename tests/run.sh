@@ -58,6 +58,59 @@ for g in glob.glob(f"{t}/build/tiles/street_*.glb"):  # compressed tiles keep ev
     raw = open(g, "rb").read(); n = struct.unpack_from("<I", raw, 12)[0]
     names |= {mt["name"] for mt in json.loads(raw[20:20 + n])["materials"]}
 assert {"roof", "plant", "wall_hdb", "wall_tower"} <= names, names
+PY
+
+# The same town built in regions (as big countries are) must give the same tiles.
+read W S E N <<< "$BBOX"
+ORIGIN="$($PY -c "print(($W + $E) / 2, ($S + $N) / 2)")"
+$PY regions.py "$T/in/town.osm" --origin $ORIGIN --bbox $BBOX --unit 2000 --limit 60 | sed 's/^matrix=//' > "$T/regions.json"
+$PY - "$T" "$ORIGIN" <<'PY'
+import json, subprocess, sys
+t, origin = sys.argv[1], sys.argv[2].split()
+rows = json.load(open(f"{t}/regions.json"))
+assert len(rows) >= 3, rows                                      # split into regions plus the island row
+for r in rows:
+    extra = ["--region", *r["region"].split()] if r["region"] else ["--only", "island"]
+    subprocess.run([sys.executable, "extract.py", f"{t}/in/town.osm", "--bbox", *r["bbox"].split(), "--origin", *origin,
+                    "--land", f"{t}/in/land.geojson", "-o", f"{t}/{r['id']}.json.gz", *extra], check=True, capture_output=True)
+    subprocess.run([sys.executable, "build.py", f"{t}/{r['id']}.json.gz", "-o", f"{t}/parts/{r['id']}", "--lods", r["lods"]],
+                   check=True, capture_output=True)
+PY
+# A country outline keeps the neighbour out: only the west half of the town is "ours".
+$PY - "$T" $BBOX <<'PY'
+import json, sys
+t, (w, s, e, n) = sys.argv[1], map(float, sys.argv[2:])
+half = [[w, s], [(w + e) / 2, s], [(w + e) / 2, n], [w, n], [w, s]]
+exported = {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"admin_level": "2", "ISO3166-1": "TT", "name": "Test"},
+     "geometry": {"type": "Polygon", "coordinates": [half]}},
+    {"type": "Feature", "properties": {"admin_level": "4", "name": "A state"},
+     "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, s]]]}}]}
+json.dump(exported, open(f"{t}/rel.geojson", "w"))
+PY
+$PY boundary.py "$T/rel.geojson" --code TT -o "$T/boundary.geojson" >/dev/null
+if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; then
+  echo "a wrong relation must stop the build"; exit 1
+fi
+$PY extract.py "$T/in/town.osm" --bbox $BBOX --boundary "$T/boundary.geojson" -o "$T/west.json.gz" >/dev/null
+$PY - "$T" <<'PY'
+import gzip, json, sys
+f = json.load(gzip.open(f"{sys.argv[1]}/west.json.gz", "rt"))
+xs = [x for b in f["buildings"] for x, _ in b["g"][0]]
+assert xs and max(xs) <= 0.5, max(xs)
+PY
+$PY package.py "$T"/parts/* --code TEST --name "Test town" --version test --origin $ORIGIN -o "$T/release-parts" >/dev/null
+$PY - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+one = json.load(open(f"{t}/release/manifest.json"))["lods"]
+parts = json.load(open(f"{t}/release-parts/manifest.json"))["lods"]
+for lod in one:
+    a = {x["file"]: x for x in one[lod]["tiles"]}
+    b = {x["file"]: x for x in parts[lod]["tiles"]}
+    assert a.keys() == b.keys(), (lod, a.keys() ^ b.keys())
+    for f in a:
+        assert len(a[f].get("trees", [])) == len(b[f].get("trees", [])), f
 print("tests passed")
 PY
 rm -rf "$T"

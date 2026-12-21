@@ -1,11 +1,19 @@
 {
-  "_note": "One entry per country pack. geofabrik = extract path on download.geofabrik.de without -latest.osm.pbf. bbox = [west, south, east, north] used to clip the extract.",
+  "_note": "One entry per country pack. geofabrik = extract path on download.geofabrik.de without -latest.osm.pbf. relation = the country's OSM boundary relation (admin_level 2), which keeps neighbours out. bbox = [west, south, east, north]; its centre is the pack's origin.",
   "countries": [
     {
       "code": "SG",
       "name": "Singapore",
       "geofabrik": "asia/malaysia-singapore-brunei",
+      "relation": 536780,
       "bbox": [103.59, 1.15, 104.10, 1.48]
+    },
+    {
+      "code": "MY",
+      "name": "Malaysia",
+      "geofabrik": "asia/malaysia-singapore-brunei",
+      "relation": 2108121,
+      "bbox": [99.6, 0.85, 119.3, 7.4]
     }
   ]
 }

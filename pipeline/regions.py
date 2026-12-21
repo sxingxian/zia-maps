@@ -1,0 +1,100 @@
+"""Split a country into build regions small enough for one GitHub runner.
+
+usage: python pipeline/regions.py COUNTRY.osm.pbf --origin LON LAT [--limit 250000] [--unit 8000]
+
+Counts buildings and roads (by their first node) on a grid of UNIT metres, then splits
+256 km squares in four until each holds at most LIMIT of them, or is one UNIT. Empty squares
+(open sea) are dropped. Prints the GitHub Actions matrix: one row per region, plus one row
+for the island level, which reads the whole country but keeps only big features.
+
+Singapore (about 300k buildings and roads) peaked at 3.1 GB on one runner; the default
+LIMIT keeps a region well under the 7 GB of a private repo's runner.
+"""
+import argparse, json, math, sys
+from collections import Counter
+
+import osmium
+
+from geo import ROADS, Proj
+
+MARGIN = 1500  # metres read past each region's edge, so buildings on the edge are whole
+TOP = 256_000
+
+
+class Count(osmium.SimpleHandler):
+    def __init__(self, proj, unit):
+        super().__init__()
+        self.p, self.unit, self.cells = proj, unit, Counter()
+
+    def way(self, w):
+        t = w.tags
+        if not (t.get("building") or t.get("building:part") or t.get("highway") in ROADS):
+            return
+        try:
+            loc = w.nodes[0].location
+            if not loc.valid():
+                return
+        except Exception:
+            return
+        x, y = self.p(loc.lon, loc.lat)
+        self.cells[(math.floor(x / self.unit), math.floor(y / self.unit))] += 1
+
+
+def split(cells, unit, limit):
+    """Quadtree over unit cells -> [(x0, y0, size, weight)] in metres."""
+    k = TOP // unit
+    tops = {(i // k, j // k) for i, j in cells}
+    out = []
+
+    def weight(i0, j0, n):
+        return sum(v for (i, j), v in cells.items() if i0 <= i < i0 + n and j0 <= j < j0 + n)
+
+    def go(i0, j0, n):
+        w = weight(i0, j0, n)
+        if w == 0:
+            return
+        if w <= limit or n == 1:
+            if w > limit:
+                print(f"warning: one {unit} m cell holds {w} features (limit {limit})", file=sys.stderr)
+            out.append((i0 * unit, j0 * unit, n * unit, w))
+            return
+        h = n // 2
+        for di in (0, h):
+            for dj in (0, h):
+                go(i0 + di, j0 + dj, h)
+
+    for ti, tj in sorted(tops):
+        go(ti * k, tj * k, k)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pbf")
+    ap.add_argument("--origin", nargs=2, type=float, required=True)
+    ap.add_argument("--bbox", nargs=4, type=float, required=True, help="the country's W S E N, for the island row")
+    ap.add_argument("--limit", type=int, default=250_000)
+    ap.add_argument("--unit", type=int, default=8000, help="smallest region; a multiple of the area tile (2 km)")
+    a = ap.parse_args()
+    assert TOP % a.unit == 0 and a.unit % 2000 == 0, "regions must line up with every tile grid"
+    p = Proj(*a.origin)
+    c = Count(p, a.unit)
+    c.apply_file(a.pbf, locations=True)
+    regions = split(c.cells, a.unit, a.limit)
+    rows = []
+    for n, (x0, y0, size, w) in enumerate(regions):
+        lw, ls = p.inv(x0 - MARGIN, y0 - MARGIN)
+        le, ln = p.inv(x0 + size + MARGIN, y0 + size + MARGIN)
+        rows.append({"id": f"r{n:03d}", "lods": "area,street", "weight": w,
+                     "region": f"{x0} {y0} {x0 + size} {y0 + size}",
+                     "bbox": " ".join(f"{v:.5f}" for v in (lw, ls, le, ln))})
+    rows.append({"id": "island", "lods": "island", "weight": sum(c.cells.values()), "region": "",
+                 "bbox": " ".join(str(v) for v in a.bbox)})
+    if len(rows) > 250:
+        sys.exit(f"{len(rows)} regions is past GitHub's 256 jobs per matrix: raise --limit or --unit")
+    print(f"{len(rows) - 1} regions, {sum(c.cells.values())} features", file=sys.stderr)
+    print("matrix=" + json.dumps(rows))
+
+
+if __name__ == "__main__":
+    main()

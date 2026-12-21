@@ -193,7 +193,7 @@ def build_lod(feat, lod, out_dir):
     T = cfg["tile"]
     zs = Z_SCALE[lod]
     d = prepare(feat, lod)
-    x0, y0, x1, y1 = feat["bbox_m"]
+    x0, y0, x1, y1 = feat.get("tiles_m") or feat["bbox_m"]  # a region builds only its own tiles
     bpts = shapely.STRtree([p.representative_point() for _, p in d["buildings"]])
     ground = {k: shapely.STRtree(d[k]) for k in ("land", "green", "water")}
     d["_rtree"] = rtree = shapely.STRtree([l for _, _, l in d["roads"]])
