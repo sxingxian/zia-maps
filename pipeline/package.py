@@ -27,7 +27,7 @@ from geo import LODS
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
 PER_RELEASE = 900  # GitHub allows 1,000 assets per release; leave room for the manifest
 TOP = 256  # tiles across the biggest block
-TARGET_BYTES = 40_000_000  # a comfortable download on mobile data
+TARGET_BYTES = 8_000_000  # a neighbourhood: quick on mobile data, so zooming in to a new place waits seconds
 
 
 def blocks(tiles, target=TARGET_BYTES, top=TOP):

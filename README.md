@@ -50,7 +50,7 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
 4. `pipeline/compress.mjs` Draco-compresses each tile (the `bpy` wheel ships without Draco,
    so Blender prints a harmless "Draco is not available" line at start).
 5. `pipeline/package.py` joins the regions and cuts each level into square zip blocks by size:
-   a block starts at 256×256 tiles and splits into four until it is under 40 MB (or one tile), so
+   a block starts at 256×256 tiles and splits into four until it is under 8 MB (or one tile), so
    the countryside stays in a few light blocks and a city becomes many phone-sized downloads.
    Each zip holds `index.json` (its tiles' positions, sizes, SHA-256 and street trees).
    `manifest.json` (format 3) lists the archives (`lod`, `size`, `block`, `bytes`, SHA-256) and is
