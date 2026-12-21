@@ -210,7 +210,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install $(grep -E '^cryptography==' requirements.txt)
+      - run: pip install $(grep -E '^(cryptography|shapely)==' requirements.txt) # shapely brings numpy, which geo.py needs
       - name: Join the regions
         run: |
           gh release download "$TAG" -p 'part-*.tar' -D work
