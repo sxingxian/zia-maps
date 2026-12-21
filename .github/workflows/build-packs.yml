@@ -48,15 +48,25 @@ jobs:
         with:
           path: data/land-polygons-split-4326.zip
           key: land-${{ steps.month.outputs.key }}
+      - name: Extract cache
+        # Countries sharing an extract (SG, MY) and reruns download it once a month.
+        uses: actions/cache@v4
+        with:
+          path: src
+          key: src-${{ steps.c.outputs.geofabrik }}-${{ steps.month.outputs.key }}
       - name: Download map data
         env:
           GEOFABRIK: ${{ steps.c.outputs.geofabrik }}
         run: |
-          mkdir -p data work
-          [ -f data/land-polygons-split-4326.zip ] || curl -fsSL --retry 3 -o data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
-          curl -fsSL --retry 3 -o work/src.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
-          curl -fsSL --retry 3 -o work/src.md5 "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf.md5"
-          echo "$(cut -d' ' -f1 work/src.md5)  work/src.osm.pbf" | md5sum -c -
+          mkdir -p data work src
+          get() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 20 -o "$1" "$2"; }
+          [ -f data/land-polygons-split-4326.zip ] || get data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          if [ ! -f src/latest.osm.pbf ]; then
+            get src/latest.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
+            get src/latest.md5 "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf.md5"
+          fi
+          echo "$(cut -d' ' -f1 src/latest.md5)  src/latest.osm.pbf" | md5sum -c -
+          cp src/latest.osm.pbf work/src.osm.pbf
       - name: Cut out the country
         env:
           CODE: ${{ steps.c.outputs.code }}
