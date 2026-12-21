@@ -1,0 +1,76 @@
+# zia-maps
+
+Builds the 3D country map packs for the Zia app from OpenStreetMap data, with Blender.
+
+Every country is built ahead of time, once a month, by GitHub Actions. Each build is published
+as a GitHub Release, which is the full catalogue. The app never downloads from here: the Zia
+Worker copies a pack into R2 the first time someone needs it, and phones download from R2.
+
+## How a pack is built
+
+`.github/workflows/build-packs.yml`, one job per country in `countries.json`:
+
+1. Download the country's Geofabrik extract (checked against its MD5) and the coastline
+   polygons from osmdata.openstreetmap.de, then clip both to the country's box.
+2. `pipeline/extract.py` keeps buildings (height from `height`, `building:levels`, or a default
+   by type), roads, parks, water, trees and land, in local metres around the country's centre.
+3. `pipeline/build.py` runs Blender (the `bpy` module, headless) and writes a glb per tile for
+   each zoom level:
+
+   | Level  | Tile   | What it keeps |
+   |--------|--------|---------------|
+   | island | 16 km  | land, big parks and water, main roads, towers of 30 m and up |
+   | area   | 2 km   | every building over 60 m², roads down to residential |
+   | street | 500 m  | everything, plus tree positions; only where there are 25+ buildings in the tile |
+
+   The world view is the shared globe in the app, not part of a country pack.
+4. `pipeline/compress.mjs` Draco-compresses each tile (the `bpy` wheel ships without Draco,
+   so Blender prints a harmless "Draco is not available" line at start).
+5. `pipeline/package.py` groups tiles into uncompressed zip blocks (8×8 street tiles, 4×4
+   area or island tiles), writes `manifest.json` with the SHA-256 of every archive and tile,
+   and signs it into `manifest.sig` with Ed25519.
+
+Lighting isn't baked: the phone lights tiles live from the real sun and moon.
+
+## Running it
+
+- **Every month:** automatic, on the 3rd at 02:00 Singapore time.
+- **By hand:** Actions → Build map packs → Run workflow, optionally with country codes such as `SG`.
+- **Add a country:** add it to `countries.json` with its Geofabrik path and bounding box.
+- Each country keeps its two newest releases. Older ones are deleted.
+
+## One-time setup: signing key
+
+On your own computer, in this repo:
+
+```sh
+pip install cryptography
+python pipeline/keygen.py
+```
+
+It prints a private key. Add it as the repository secret `ZIA_MAP_SIGNING_KEY`
+(Settings → Secrets and variables → Actions), then clear it from your terminal. Commit the
+`keys/manifest-public.pem` it wrote. Until the secret exists, packs are built unsigned.
+
+## Testing
+
+`tests/run.sh` runs the whole pipeline on a small made-up town (no real data) and checks the
+result, including that a changed manifest fails its signature check. It runs on every PR.
+
+```sh
+pip install -r requirements.txt && npm ci && tests/run.sh
+```
+
+## Data licence
+
+Map data © OpenStreetMap contributors, available under the
+[Open Database License](https://www.openstreetmap.org/copyright). The app must show this
+credit wherever the map is shown.
+
+## Known limits
+
+- Projection is a simple equirectangular around each country's centre: accurate for
+  Singapore, but large countries need a proper per-country projection before they're added.
+- Ground is flat (no terrain heights yet).
+- One runner builds a whole country, so very large countries will need splitting into regions
+  to stay under GitHub's 6 hour job limit.
