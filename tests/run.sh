@@ -48,6 +48,12 @@ assert len(trees) > 100, len(trees)                               # mapped + par
 on_pitch = [tr for tr in trees if -50 < tr[0] < 70 and 700 < tr[1] < 780]
 assert not on_pitch, on_pitch[:3]                                 # open fields stay open
 assert m["attribution"].startswith("©")
+import glob, struct
+names = set()
+for g in glob.glob(f"{t}/build/tiles/street_*.glb"):  # compressed tiles keep every material name
+    raw = open(g, "rb").read(); n = struct.unpack_from("<I", raw, 12)[0]
+    names |= {mt["name"] for mt in json.loads(raw[20:20 + n])["materials"]}
+assert {"roof", "plant", "wall_hdb", "wall_tower"} <= names, names
 print("tests passed")
 PY
 rm -rf "$T"

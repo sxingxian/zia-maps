@@ -1,7 +1,7 @@
 // Draco-compress every tile in place and refresh bytes/sha256 in <lod>.json.
 // usage: node pipeline/compress.mjs out/
 // Blender's pip wheel has no Draco library, so compression happens here instead.
-import { NodeIO } from '@gltf-transform/core';
+import { NodeIO, PropertyType } from '@gltf-transform/core';
 import { KHRDracoMeshCompression, ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, weld, draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
@@ -23,7 +23,9 @@ for (const lod of ['island', 'area', 'street']) {
     const path = join(dir, 'tiles', t.file);
     const doc = await io.read(path);
     // 16-bit positions: about 1 cm steps on a street tile, 25 cm on a 16 km island tile.
-    await doc.transform(dedup(), weld(), draco({ method: 'edgebreaker', quantizePosition: 16, quantizeColor: 8 }));
+    // Never dedup materials: their names are the contract with the app (wall_*, roof...), and
+    // they look identical here because colour comes from the vertices.
+    await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.MESH, PropertyType.TEXTURE] }), weld(), draco({ method: 'edgebreaker', quantizePosition: 16, quantizeColor: 8 }));
     const bytes = await io.writeBinary(doc);
     writeFileSync(path, bytes);
     before += t.bytes; after += bytes.length;
