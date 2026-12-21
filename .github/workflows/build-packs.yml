@@ -229,15 +229,18 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | startswith(\"part-\")) | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
           gh release edit "$TAG" --draft=false
-          # Keep the two newest published releases for this country.
+          # Keep the two newest published releases for this country, and drop unfinished drafts.
           code=$(echo "$CODE" | tr '[:upper:]' '[:lower:]')
+          gh release list --limit 200 --json tagName,isDraft \
+            --jq ".[] | select(.isDraft and (.tagName | startswith(\"$code-\")) and .tagName != \"$TAG\") | .tagName" |
+            while read -r old; do gh release delete "$old" --yes; done
           gh release list --limit 200 --exclude-drafts --json tagName,createdAt \
             --jq "[.[] | select(.tagName | startswith(\"$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
             while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
 
   cleanup:
     needs: [prepare, region, assemble]
-    if: failure() && needs.prepare.outputs.tag != ''
+    if: (failure() || cancelled()) && needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
