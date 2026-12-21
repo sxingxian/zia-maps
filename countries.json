@@ -22,6 +22,17 @@
         119.3,
         7.4
       ]
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "geofabrik": "asia/indonesia",
+      "bbox": [
+        94.9,
+        -11.1,
+        141.1,
+        6.2
+      ]
     }
   ]
 }

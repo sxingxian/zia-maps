@@ -7,8 +7,8 @@ Counts buildings and roads (by their first node) on a grid of UNIT metres, then 
 (open sea) are dropped. Prints the GitHub Actions matrix: one row per region, plus one row
 for the island level, which reads the whole country but keeps only big features.
 
-Singapore (about 300k buildings and roads) peaked at 3.1 GB on one runner; the default
-LIMIT keeps a region well under the 7 GB of a private repo's runner.
+Singapore (about 380k buildings and roads) peaked at 3.1 GB on one runner; the default
+LIMIT keeps a region near 5 GB, well under the 16 GB of a public repo's runner.
 """
 import argparse, json, math, sys
 from collections import Counter
@@ -73,7 +73,7 @@ def main():
     ap.add_argument("pbf")
     ap.add_argument("--origin", nargs=2, type=float, required=True)
     ap.add_argument("--bbox", nargs=4, type=float, required=True, help="the country's W S E N, for the island row")
-    ap.add_argument("--limit", type=int, default=250_000)
+    ap.add_argument("--limit", type=int, default=600_000)
     ap.add_argument("--unit", type=int, default=8000, help="smallest region; a multiple of the area tile (2 km)")
     a = ap.parse_args()
     assert TOP % a.unit == 0 and a.unit % 2000 == 0, "regions must line up with every tile grid"

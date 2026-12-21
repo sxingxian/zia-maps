@@ -51,8 +51,14 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    so Blender prints a harmless "Draco is not available" line at start).
 5. `pipeline/package.py` joins the regions and groups tiles into uncompressed zip blocks (8×8
    street tiles, 4×4 area or island tiles, doubled for big countries to stay under GitHub's
-   1,000 files per release), writes `manifest.json` with the SHA-256 of every archive and tile,
-   and signs it into `manifest.sig` with Ed25519.
+   1,000 files per release). Each zip holds `index.json` (its tiles' positions, sizes, SHA-256
+   and street trees). `manifest.json` (format 2) lists the archives with their SHA-256, so it
+   stays small, and is signed into `manifest.sig` with Ed25519.
+
+**Coordinates:** metres east (x) and north (y) of the pack's `origin_lonlat`, in WGS84
+ellipsoidal Mercator with true scale at the origin's latitude (`pipeline/geo.py` `Proj`). It is
+conformal, so buildings keep their shape across a whole country; the app must use the same
+formula to place GPS positions on the map.
 
 Lighting isn't baked: the phone lights tiles live from the real sun and moon.
 
