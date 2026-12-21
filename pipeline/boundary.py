@@ -9,6 +9,9 @@ so a wrong code stops the build.
 """
 import argparse, json, sys
 
+import shapely
+from shapely.geometry import mapping, shape
+
 ap = argparse.ArgumentParser()
 ap.add_argument("exported")
 ap.add_argument("--code", required=True)
@@ -28,6 +31,8 @@ if not keep:
     found = sorted({(props(f).get("admin_level"), props(f).get("ISO3166-1") or props(f).get("ISO3166-2"),
                      props(f).get("name")) for f in feats}, key=str)[:40]
     sys.exit(f"no outline for {code} in {a.exported}; areas found: {found}")
-json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": f["geometry"]}
-                                                     for f in keep]}, open(a.out, "w"))
-print(f"boundary: {how}, {props(keep[0]).get('name')}")
+# One merged feature: `osmium extract -p` reads only the first polygon in a GeoJSON file.
+outline = shapely.union_all([shape(f["geometry"]).buffer(0) for f in keep])
+json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": mapping(outline)}]},
+          open(a.out, "w"))
+print(f"boundary: {how}: {', '.join(sorted(str(props(f).get('name')) for f in keep))}")
