@@ -118,8 +118,10 @@ jobs:
         run: |
           VERSION="$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
           TAG="$(echo "$CODE" | tr '[:upper:]' '[:lower:]')-$VERSION"
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$NAME $VERSION" \
-            --notes "3D map pack for $NAME, built from OpenStreetMap data. © OpenStreetMap contributors (ODbL)."
+          # The tag goes on the default branch: GITHUB_TOKEN may not tag a commit that changes workflow
+          # files (403 "Resource not accessible by integration"), so a branch build names its commit instead.
+          gh release create "$TAG" --draft --title "$NAME $VERSION" \
+            --notes "3D map pack for $NAME, built from OpenStreetMap data by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
