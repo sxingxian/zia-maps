@@ -234,15 +234,18 @@ jobs:
           fi
       - name: Publish
         run: |
+          # gh retries a failed upload itself, and the retry can hit "name already exists" when the
+          # first try did land: --clobber makes another pass safe.
+          upload() { t=$1; shift; for i in 1 2 3; do gh release upload "$t" "$@" --clobber && return 0; sleep 30; done; return 1; }
           # Archives named *_rN.zip go to release $TAG-rN (N >= 2), published first, so that when
           # $TAG appears every file it lists can already be fetched. A re-run replaces them.
           for n in $(ls release | sed -n 's/.*_r\([0-9]*\)\.zip$/\1/p' | sort -un); do
             [ "$n" = 1 ] && continue
             gh release delete "$TAG-r$n" --yes --cleanup-tag 2>/dev/null || true
-            gh release create "$TAG-r$n" release/*_r"$n".zip --prerelease \
-              --title "$TAG part $n" --notes "Part $n of $TAG. Its manifest is in $TAG."
+            gh release create "$TAG-r$n" --prerelease --title "$TAG part $n" --notes "Part $n of $TAG. Its manifest is in $TAG."
+            upload "$TAG-r$n" release/*_r"$n".zip
           done
-          gh release upload "$TAG" release/manifest.* release/*_r1.zip
+          upload "$TAG" release/manifest.* release/*_r1.zip
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | startswith(\"part-\")) | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
           gh release edit "$TAG" --draft=false
