@@ -1,0 +1,6 @@
+# Pinned to the versions the pipeline was tested with. bpy needs Python 3.13.
+bpy==5.3.1
+osmium==4.4.0
+shapely==2.2.0
+mapbox_earcut==2.1.0
+cryptography==51.0.1

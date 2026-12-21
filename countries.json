@@ -1,0 +1,11 @@
+{
+  "_note": "One entry per country pack. geofabrik = extract path on download.geofabrik.de without -latest.osm.pbf. bbox = [west, south, east, north] used to clip the extract.",
+  "countries": [
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "geofabrik": "asia/malaysia-singapore-brunei",
+      "bbox": [103.59, 1.15, 104.10, 1.48]
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+name: Build map packs
+on:
+  schedule:
+    - cron: "0 18 2 * *" # 02:00 Singapore time on the 3rd, after Geofabrik's monthly refresh
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Country codes, comma separated (blank = every country in countries.json)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: build-packs
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          WANT: ${{ inputs.countries }}
+        run: python3 pipeline/matrix.py >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write # create the release for this country
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    env:
+      CODE: ${{ matrix.code }}
+      NAME: ${{ matrix.name }}
+      GEOFABRIK: ${{ matrix.geofabrik }}
+      BBOX: ${{ matrix.bbox }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq osmium-tool gdal-bin libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -r requirements.txt
+          npm ci
+      - name: Month key
+        id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Coastline cache
+        uses: actions/cache@v4
+        with:
+          path: data/land-polygons-split-4326.zip
+          key: land-${{ steps.month.outputs.key }}
+      - name: Download map data
+        run: |
+          mkdir -p data work
+          [ -f data/land-polygons-split-4326.zip ] || curl -fsSL --retry 3 -o data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          curl -fsSL --retry 3 -o work/src.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
+          curl -fsSL --retry 3 -o work/src.md5 "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf.md5"
+          echo "$(cut -d' ' -f1 work/src.md5)  work/src.osm.pbf" | md5sum -c -
+      - name: Clip to country
+        run: |
+          read W S E N <<< "$BBOX"
+          osmium extract -b "$W,$S,$E,$N" --strategy smart -o work/clip.osm.pbf work/src.osm.pbf
+          ogr2ogr -f GeoJSON -spat $W $S $E $N -clipsrc spat_extent work/land.geojson \
+            /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
+      - name: Extract
+        run: cd pipeline && python extract.py ../work/clip.osm.pbf --bbox $BBOX --land ../work/land.geojson -o ../work/features.json.gz
+      - name: Build tiles in Blender
+        run: cd pipeline && python build.py ../work/features.json.gz -o ../work/build 2>&1 | grep -E '^(island|area|street):'
+      - name: Compress
+        run: node pipeline/compress.mjs work/build
+      - name: Package and sign
+        id: pkg
+        env:
+          ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }}
+        run: |
+          VERSION="$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cd pipeline
+          python package.py ../work/build --code "$CODE" --name "$NAME" --version "$VERSION" --features ../work/features.json.gz -o ../release
+          if [ -f ../keys/manifest-public.pem ] && [ -f ../release/manifest.sig ]; then
+            python verify.py ../release --public ../keys/manifest-public.pem
+          else
+            python verify.py ../release
+          fi
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pkg.outputs.version }}
+        run: |
+          code=$(echo "$CODE" | tr '[:upper:]' '[:lower:]')
+          tag="$code-$VERSION"
+          gh release create "$tag" release/* --title "$NAME $VERSION" \
+            --notes "3D map pack for $NAME, built from OpenStreetMap data. © OpenStreetMap contributors (ODbL)."
+          # Keep the two newest releases for this country.
+          gh release list --limit 200 --json tagName,createdAt --jq "[.[] | select(.tagName | startswith(\"$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

@@ -1,0 +1,12 @@
+{
+  "name": "zia-maps",
+  "private": true,
+  "type": "module",
+  "description": "Draco compression step for map tiles (the Blender Python wheel ships without the Draco library)",
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "draco3dgltf": "1.5.9"
+  }
+}
