@@ -46,8 +46,8 @@ def main():
     lods, archives = {}, []
     for lod, cfg in LODS.items():
         p = os.path.join(a.build, f"{lod}.json")
-        if not os.path.exists(p):
-            continue
+        if not os.path.exists(p):  # a half-built pack must never be published
+            raise SystemExit(f"{lod}.json is missing: the {lod} level did not build")
         meta = json.load(open(p))
         blocks = defaultdict(list)
         for t in meta["tiles"]:

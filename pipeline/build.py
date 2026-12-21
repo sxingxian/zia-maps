@@ -6,7 +6,7 @@ Lighting is not baked: the phone lights the tiles live from the real sun and moo
 Output: out/tiles/<lod>_<i>_<j>.glb and out/<lod>.json (tile list, tree positions).
 Then run pipeline/compress.mjs: the bpy wheel has no Draco library.
 """
-import argparse, gzip, hashlib, json, logging, math, os, random, time
+import argparse, gzip, hashlib, json, logging, math, os, random, resource, time
 
 import bpy
 import numpy as np
@@ -88,8 +88,8 @@ def prepare(feat, lod):
             continue
         if lod == "island":  # far away: towers as plain footprints, no courtyards
             p = Polygon(p.exterior)
-        p = p.simplify(tol, preserve_topology=True)
-        if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
+        p = valid(p.simplify(tol, preserve_topology=True))
+        if p is None or p.area < 4:
             continue
         b.append(({k: v for k, v in rec.items() if k != "g"}, shapely.orient_polygons(p)))
     keep = lambda g: g.area >= cfg["min_area"]
@@ -137,6 +137,15 @@ def no_shared_roofs(buildings):
             out.append((rec, p))
         kept.add(i)
     return out
+
+
+def valid(p):
+    """OSM has self-crossing outlines; GEOS refuses to union them. Fix, keep the biggest piece."""
+    if p.is_empty:
+        return None
+    if not p.is_valid:
+        p = max(as_polys(shapely.make_valid(p)), key=lambda q: q.area, default=None)
+    return p if p is not None and not p.is_empty and p.geom_type == "Polygon" else None
 
 
 def as_polys(g):
@@ -194,47 +203,56 @@ def build_lod(feat, lod, out_dir):
     tiles = []
     for i in range(math.floor(x0 / T), math.ceil(x1 / T)):
         for j in range(math.floor(y0 / T), math.ceil(y1 / T)):
-            tb = box(i * T, j * T, (i + 1) * T, (j + 1) * T)
-            bi = bpts.query(tb, predicate="contains")
-            if lod == "street" and len(bi) < cfg["urban_min_buildings"]:
-                continue  # countryside: the app stays at the Area level here
-            bufs = {k: MeshBuf() for k in MATERIALS}
-            for k in ("land", "green", "water"):
-                for idx in ground[k].query(tb):
-                    for p in as_polys(d[k][idx].intersection(tb)):
-                        bufs[k].add_poly(shapely.orient_polygons(p), LAYER_Z[k] * zs)
-            groups = {"road": [], "road_major": []}
-            for idx in rtree.query(tb):
-                c, layer, l = d["roads"][idx]
-                w = ROADS[c][0] * (1.6 if lod == "island" else 1)  # wider far away so they stay visible
-                groups["road_major" if c in MAJOR else "road"].append(l.buffer(w / 2, cap_style="flat", join_style="round", quad_segs=2))
-            unions = {}
-            for k, polys in groups.items():
-                if polys:
-                    unions[k] = u = shapely.union_all(polys).intersection(tb)
-                    for p in as_polys(u):
-                        bufs[k].add_poly(shapely.orient_polygons(p), LAYER_Z[k] * zs)
-            for idx in bi:
-                rec, p = d["buildings"][idx]
-                add_building(bufs, rec, p, lod)
-            name = f"{lod}_{i}_{j}.glb"
-            info = export_tile(bufs, os.path.join(out_dir, "tiles", name))
-            if not info:
-                continue
-            entry = {"file": name, "i": i, "j": j, "x": i * T, "y": j * T, "size": T, **info}
-            if lod == "street":
-                inside = nodes[(nodes[:, 0] >= i * T) & (nodes[:, 0] < (i + 1) * T) & (nodes[:, 1] >= j * T) & (nodes[:, 1] < (j + 1) * T)]
-                bu = shapely.union_all([d["buildings"][k][1] for k in bi]) if len(bi) else Polygon()
-                ru = shapely.union_all(list(unions.values())) if unions else Polygon()
-                shapely.prepare(bu)
-                shapely.prepare(ru)
-                t = tile_trees(d, tb, i, j, inside.round(1).tolist(), bu, ru)
-                if t:
-                    entry["trees"] = t
-            tiles.append(entry)
+            try:
+                entry = build_tile(d, lod, cfg, zs, T, i, j, bpts, ground, rtree, nodes, out_dir)
+            except Exception as e:
+                raise RuntimeError(f"{lod} tile {i},{j} failed") from e
+            if entry:
+                tiles.append(entry)
     json.dump({"lod": lod, "tile": T, "block": cfg["block"], "tiles": tiles},
               open(os.path.join(out_dir, f"{lod}.json"), "w"), separators=(",", ":"))
     return tiles
+
+
+def build_tile(d, lod, cfg, zs, T, i, j, bpts, ground, rtree, nodes, out_dir):
+    tb = box(i * T, j * T, (i + 1) * T, (j + 1) * T)
+    bi = bpts.query(tb, predicate="contains")
+    if lod == "street" and len(bi) < cfg["urban_min_buildings"]:
+        return None  # countryside: the app stays at the Area level here
+    bufs = {k: MeshBuf() for k in MATERIALS}
+    for k in ("land", "green", "water"):
+        for idx in ground[k].query(tb):
+            for p in as_polys(d[k][idx].intersection(tb)):
+                bufs[k].add_poly(shapely.orient_polygons(p), LAYER_Z[k] * zs)
+    groups = {"road": [], "road_major": []}
+    for idx in rtree.query(tb):
+        c, layer, l = d["roads"][idx]
+        w = ROADS[c][0] * (1.6 if lod == "island" else 1)  # wider far away so they stay visible
+        groups["road_major" if c in MAJOR else "road"].append(l.buffer(w / 2, cap_style="flat", join_style="round", quad_segs=2))
+    unions = {}
+    for k, polys in groups.items():
+        if polys:
+            unions[k] = u = shapely.union_all(polys).intersection(tb)
+            for p in as_polys(u):
+                bufs[k].add_poly(shapely.orient_polygons(p), LAYER_Z[k] * zs)
+    for idx in bi:
+        rec, p = d["buildings"][idx]
+        add_building(bufs, rec, p, lod)
+    name = f"{lod}_{i}_{j}.glb"
+    info = export_tile(bufs, os.path.join(out_dir, "tiles", name))
+    if not info:
+        return None
+    entry = {"file": name, "i": i, "j": j, "x": i * T, "y": j * T, "size": T, **info}
+    if lod == "street":
+        inside = nodes[(nodes[:, 0] >= i * T) & (nodes[:, 0] < (i + 1) * T) & (nodes[:, 1] >= j * T) & (nodes[:, 1] < (j + 1) * T)]
+        bu = shapely.union_all([d["buildings"][k][1] for k in bi]) if len(bi) else Polygon()
+        ru = shapely.union_all(list(unions.values())) if unions else Polygon()
+        shapely.prepare(bu)
+        shapely.prepare(ru)
+        t = tile_trees(d, tb, i, j, inside.round(1).tolist(), bu, ru)
+        if t:
+            entry["trees"] = t
+    return entry
 
 
 def main():
@@ -250,7 +268,8 @@ def main():
     for lod in a.lods.split(","):
         t = time.time()
         tiles = build_lod(feat, lod, a.out)
-        print(f"{lod}: {len(tiles)} tiles, {sum(x['bytes'] for x in tiles) / 1e6:.1f} MB, {time.time() - t:.0f}s", flush=True)
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6  # KB -> GB
+        print(f"{lod}: {len(tiles)} tiles, {sum(x['bytes'] for x in tiles) / 1e6:.1f} MB, {time.time() - t:.0f}s, peak {peak:.1f} GB", flush=True)
 
 
 if __name__ == "__main__":
