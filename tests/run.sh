@@ -27,7 +27,11 @@ assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])
 sys.path.insert(0, ".")
-from geo import colour, building_style
+from geo import colour, building_style, Proj
+p = Proj(117.9, -2.5)                                          # Mercator: exact round trip, true scale at origin
+assert all(abs(a - b) < 1e-9 for a, b in zip(p.inv(*p(95.0, 6.0)), (95.0, 6.0)))
+x, y = p(117.9 + 1 / 3600, -2.5 + 1 / 3600)
+assert abs(x - 30.90) < 0.02 and abs(y - 30.72) < 0.02, (x, y)
 assert building_style({"building": "residential"}, 60) == "residential"  # tall flats are not glass towers
 assert building_style({"building": "office"}, 60) == "tower"
 assert colour("#8899aa") == "#8899aa" and colour("#ff3333") == "#c75a5a", colour("#ff3333")  # web red toned down
@@ -47,7 +51,8 @@ for lod in ("street", "area"):
                 assert p.intersection(b[j][1]).area < 1, "same-height roofs must not overlap"
 m = json.load(open(f"{t}/release/manifest.json"))
 assert set(m["lods"]) == {"island", "area", "street"}
-trees = [tr for tile in m["lods"]["street"]["tiles"] for tr in tile.get("trees", [])]
+sys.path.insert(0, "../tests"); from packtiles import tiles_of
+trees = [tr for tile in tiles_of(f"{t}/release", "street") for tr in tile.get("trees", [])]
 assert len(trees) > 100, len(trees)                               # mapped + park + street trees
 on_pitch = [tr for tr in trees if -50 < tr[0] < 70 and 700 < tr[1] < 780]
 assert not on_pitch, on_pitch[:3]                                 # open fields stay open
@@ -122,11 +127,10 @@ $PY package.py "$T"/parts/* --code TEST --name "Test town" --version test --orig
 $PY - "$T" <<'PY'
 import json, sys
 t = sys.argv[1]
-one = json.load(open(f"{t}/release/manifest.json"))["lods"]
-parts = json.load(open(f"{t}/release-parts/manifest.json"))["lods"]
-for lod in one:
-    a = {x["file"]: x for x in one[lod]["tiles"]}
-    b = {x["file"]: x for x in parts[lod]["tiles"]}
+sys.path.insert(0, "../tests"); from packtiles import tiles_of
+for lod in ("island", "area", "street"):
+    a = {x["file"]: x for x in tiles_of(f"{t}/release", lod)}
+    b = {x["file"]: x for x in tiles_of(f"{t}/release-parts", lod)}
     assert a.keys() == b.keys(), (lod, a.keys() ^ b.keys())
     for f in a:
         assert len(a[f].get("trees", [])) == len(b[f].get("trees", [])), f

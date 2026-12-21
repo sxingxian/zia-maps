@@ -15,16 +15,20 @@ if a.public:
     load_pem_public_key(open(a.public, "rb").read()).verify(sig, body)  # raises if wrong
     print("signature ok")
 m = json.loads(body)
-tiles = {t["file"]: t for lod in m["lods"].values() for t in lod["tiles"]}
 seen = 0
 for arc in m["archives"]:
     p = os.path.join(a.dir, arc["file"])
-    data = open(p, "rb").read()
-    assert hashlib.sha256(data).hexdigest() == arc["sha256"], f"archive hash: {arc['file']}"
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    assert h.hexdigest() == arc["sha256"], f"archive hash: {arc['file']}"
     with zipfile.ZipFile(p) as z:
-        for n in z.namelist():
-            assert hashlib.sha256(z.read(n)).hexdigest() == tiles[n]["sha256"], f"tile hash: {n}"
-            assert tiles[n]["archive"] == arc["file"]
+        idx = json.loads(z.read("index.json"))
+        assert idx["lod"] == arc["lod"] and idx["block"] == arc["block"], f"index: {arc['file']}"
+        names = set(z.namelist()) - {"index.json"}
+        assert names == {t["file"] for t in idx["tiles"]} and len(names) == arc["tiles"], f"tiles: {arc['file']}"
+        for t in idx["tiles"]:
+            assert hashlib.sha256(z.read(t["file"])).hexdigest() == t["sha256"], f"tile hash: {t['file']}"
             seen += 1
-assert seen == len(tiles), f"{len(tiles) - seen} tiles missing from archives"
 print(f"ok: {len(m['archives'])} archives, {seen} tiles, {m['bytes'] / 1e6:.1f} MB")

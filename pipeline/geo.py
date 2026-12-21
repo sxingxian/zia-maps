@@ -1,25 +1,46 @@
 """Shared settings: projection, feature classes and zoom levels."""
 import colorsys, math
 
-# Local metres around the country's centre: x east, y north. One origin per country, so
-# every region of a country lands on the same grid. The phone uses the same formula for GPS,
-# so positions are exact; shapes stretch by cos(lat)/cos(lat0): 0.6% at Malaysia's edges.
-# shortcut: past ~8 degrees of latitude from the origin (Indonesia), switch to transverse Mercator.
+import numpy as np
+
+# Local metres around the country's origin: x east, y north. Ellipsoidal (WGS84) Mercator,
+# true scale at the origin's latitude, shifted so the origin is (0, 0). Mercator is conformal,
+# so buildings keep their shape anywhere in the country; size drifts by cos(lat0)/cos(lat)
+# (1.7% at Indonesia's southern edge), and the phone uses the same formula for GPS, so
+# positions are exact. One origin per country: every region lands on the same grid.
+A = 6_378_137.0
+E = 0.0818191908426215  # WGS84 eccentricity
+
+
 class Proj:
     def __init__(self, lon0, lat0):
         self.lon0, self.lat0 = lon0, lat0
-        self.kx = math.cos(math.radians(lat0)) * 111_320.0
-        self.ky = 110_540.0
+        p0 = math.radians(lat0)
+        self.k = A * math.cos(p0) / math.sqrt(1 - (E * math.sin(p0)) ** 2)  # metres per radian of longitude
+        self.y0 = self._iso(p0)
+
+    @staticmethod
+    def _iso(phi):  # isometric latitude
+        es = E * math.sin(phi)
+        return math.log(math.tan(math.pi / 4 + phi / 2) * ((1 - es) / (1 + es)) ** (E / 2))
 
     def __call__(self, lon, lat):
-        return ((lon - self.lon0) * self.kx, (lat - self.lat0) * self.ky)
+        return (math.radians(lon - self.lon0) * self.k, (self._iso(math.radians(lat)) - self.y0) * self.k)
 
     def inv(self, x, y):
-        return (self.lon0 + x / self.kx, self.lat0 + y / self.ky)
+        t = math.exp(-(y / self.k + self.y0))
+        phi = math.pi / 2 - 2 * math.atan(t)
+        for _ in range(6):
+            es = E * math.sin(phi)
+            phi = math.pi / 2 - 2 * math.atan(t * ((1 - es) / (1 + es)) ** (E / 2))
+        return (self.lon0 + math.degrees(x / self.k), math.degrees(phi))
 
     def arr(self, xy):
         """Nx2 array of lon/lat -> Nx2 metres, for shapely.transform."""
-        return (xy - (self.lon0, self.lat0)) * (self.kx, self.ky)
+        lon, lat = np.radians(xy[:, 0] - self.lon0), np.radians(xy[:, 1])
+        es = E * np.sin(lat)
+        iso = np.log(np.tan(np.pi / 4 + lat / 2) * ((1 - es) / (1 + es)) ** (E / 2))
+        return np.column_stack((lon * self.k, (iso - self.y0) * self.k))
 
 
 # Road widths in metres, and the lowest zoom level that still shows each class.

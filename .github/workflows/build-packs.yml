@@ -29,6 +29,9 @@ jobs:
       version: ${{ steps.draft.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space
+        # Big countries need room: the runner image ships about 30 GB of SDKs this never uses.
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - id: c
         env:
           WANT: ${{ inputs.country }}
@@ -201,10 +204,13 @@ jobs:
       CODE: ${{ needs.prepare.outputs.code }}
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space
+        # Big countries need room: the runner image ships about 30 GB of SDKs this never uses.
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install $(grep -E '^cryptography==' requirements.txt)
+      - run: pip install $(grep -E '^(cryptography|shapely)==' requirements.txt) # shapely brings numpy, which geo.py needs
       - name: Join the regions
         run: |
           gh release download "$TAG" -p 'part-*.tar' -D work

@@ -5,7 +5,9 @@ usage: python pipeline/package.py out/ [part2/ ...] --code SG --name Singapore -
 Several build dirs (one per region) are merged into one pack. A tile appears in exactly one.
 
 Tiles are grouped into blocks (a square of tiles per zoom level) and each block is one
-uncompressed zip: the glb tiles are already Draco-compressed. This keeps a release under
+uncompressed zip: the glb tiles are already Draco-compressed. Each zip carries index.json: its
+tiles (position, size, SHA-256) and street trees. The manifest lists only the archives, so it
+stays small for big countries (Malaysia's per-tile manifest was 168 MB). This keeps a release under
 GitHub's 1,000-files limit (blocks grow for big countries until it does) and lets the phone fetch a neighbourhood in one request.
 
 If ZIA_MAP_SIGNING_KEY (an Ed25519 private key, PEM) is set, manifest.json is signed into
@@ -83,17 +85,19 @@ def main():
             with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
                 for t in group:
                     z.write(os.path.join(where[t["file"]], "tiles", t["file"]), t["file"])
-                    t["archive"] = name
-            archives.append({"file": name, "lod": lod, "block": [bi, bj], "bytes": os.path.getsize(path), "sha256": sha(path)})
-        lods[lod] = {"tile": cfg["tile"], "block": block[lod], "tiles": [t for b in sorted(blocks) for t in blocks[b]]}
+                z.writestr("index.json", json.dumps({"lod": lod, "block": [bi, bj], "tiles": group}, separators=(",", ":")))
+            archives.append({"file": name, "lod": lod, "block": [bi, bj], "tiles": len(group),
+                             "bytes": os.path.getsize(path), "sha256": sha(path)})
+        lods[lod] = {"tile": cfg["tile"], "block": block[lod]}
 
     manifest = {
-        "format": 1,
+        "format": 2,
         "country": a.code.upper(),
         "name": a.name,
         "version": a.version,
         "built": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "origin_lonlat": origin,
+        "projection": "WGS84 Mercator, true scale at the origin's latitude, origin at (0, 0); see README",
         "units": "metres, x east, y north (glTF: y up, z south)",
         "attribution": ATTRIBUTION,
         "bytes": sum(x["bytes"] for x in archives),
