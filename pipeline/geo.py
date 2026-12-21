@@ -1,5 +1,5 @@
 """Shared settings: projection, feature classes and zoom levels."""
-import math
+import colorsys, math
 
 # Local metres around the country's centre: x east, y north.
 # shortcut: equirectangular is fine for small countries (SG error < 0.1%).
@@ -72,14 +72,14 @@ def building_style(tags, h):
         return "industrial"
     if b in CIVIC:
         return "civic"
+    if b in RESIDENTIAL:  # tall flats have painted walls and punched windows, not glass
+        return "residential"
     if h >= 40:
         return "tower"
     if b in HOUSE:
         return "house"
     if b in OFFICE:
         return "office"
-    if b in RESIDENTIAL:
-        return "residential"
     return "house" if h <= 12 else "office"
 
 
@@ -101,7 +101,13 @@ def colour(v):
     if not m:
         return None
     h = m.group(1)
-    return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h)
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h
+    # Mappers often tag pure web colours (#ff3333 roofs). Real paint and tile are duller: cap
+    # saturation and brightness, keep the hue.
+    hue, sat, val = colorsys.rgb_to_hsv(*(int(h[k:k + 2], 16) / 255 for k in (0, 2, 4)))
+    sat = min(sat, 0.55)
+    r, g, b = colorsys.hsv_to_rgb(hue, sat, min(val, 0.78) if sat > 0.35 else val)  # whites stay white
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
 
 def parse_metres(v):
