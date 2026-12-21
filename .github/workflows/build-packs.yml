@@ -64,7 +64,10 @@ jobs:
           # The country's boundary, found by its ISO code, and its states as a fallback (with ways and nodes).
           osmium tags-filter work/src.osm.pbf "r/ISO3166-1=$CODE" "r/ISO3166-1:alpha2=$CODE" "r/admin_level=4" -o work/rel.osm.pbf
           osmium export work/rel.osm.pbf --geometry-types=polygon -o work/rel.geojson
-          python pipeline/boundary.py work/rel.geojson --code "$CODE" -o work/boundary.geojson
+          # Natural Earth admin-1 (public domain) fills any state whose border is outside the extract.
+          curl -fsSL --retry 3 -o work/ne1.geojson \
+            https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson
+          python pipeline/boundary.py work/rel.geojson --code "$CODE" --fallback work/ne1.geojson -o work/boundary.geojson
           osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf
           rm work/src.osm.pbf work/rel.osm.pbf
       - name: Plan regions

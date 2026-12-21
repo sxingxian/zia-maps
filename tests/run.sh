@@ -99,6 +99,14 @@ out = subprocess.run([sys.executable, "boundary.py", f"{t}/states.geojson", "--c
                      check=True, capture_output=True, text=True).stdout
 assert "1 states" in out, out
 assert len(json.load(open(f"{t}/b2.geojson"))["features"]) == 1   # osmium extract -p reads one feature
+g = j["features"][0]["geometry"]["coordinates"][0]                 # a second state only Natural Earth has
+x0, x1 = g[1][0], g[1][0] + (g[1][0] - g[0][0])
+ne = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"iso_a2": "TT", "iso_3166_2": "TT-02", "name": "East"},
+      "geometry": {"type": "Polygon", "coordinates": [[[x0, g[0][1]], [x1, g[0][1]], [x1, g[2][1]], [x0, g[2][1]], [x0, g[0][1]]]]}}]}
+json.dump(ne, open(f"{t}/ne.geojson", "w"))
+out = subprocess.run([sys.executable, "boundary.py", f"{t}/states.geojson", "--code", "TT", "--fallback", f"{t}/ne.geojson",
+                      "-o", f"{t}/b3.geojson"], check=True, capture_output=True, text=True).stdout
+assert "East from Natural Earth" in out, out
 PY
 if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; then
   echo "a wrong relation must stop the build"; exit 1
