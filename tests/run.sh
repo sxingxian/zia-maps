@@ -27,7 +27,9 @@ assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])
 sys.path.insert(0, ".")
-from geo import colour
+from geo import colour, building_style
+assert building_style({"building": "residential"}, 60) == "residential"  # tall flats are not glass towers
+assert building_style({"building": "office"}, 60) == "tower"
 assert colour("#8899aa") == "#8899aa" and colour("#ff3333") == "#c75a5a", colour("#ff3333")  # web red toned down
 from build import prepare, valid
 from shapely.geometry import Polygon

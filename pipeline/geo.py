@@ -72,14 +72,14 @@ def building_style(tags, h):
         return "industrial"
     if b in CIVIC:
         return "civic"
+    if b in RESIDENTIAL:  # tall flats have painted walls and punched windows, not glass
+        return "residential"
     if h >= 40:
         return "tower"
     if b in HOUSE:
         return "house"
     if b in OFFICE:
         return "office"
-    if b in RESIDENTIAL:
-        return "residential"
     return "house" if h <= 12 else "office"
 
 
