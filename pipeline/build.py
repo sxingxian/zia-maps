@@ -51,11 +51,16 @@ class MeshBuf:
         tri = earcut.triangulate_float64(flat, ends)
         if len(tri) == 0:
             return
+        t = tri.reshape(-1, 3)
+        # Earcut doesn't promise a winding: turn every triangle to face up, or the phone
+        # (which draws front faces only) would show holes where a roof or lake should be.
+        a, b, c = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
+        down = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) < 0
+        t[down] = t[down][:, ::-1]
         base = len(self.v)
         self.v.extend((float(x), float(y), z) for x, y in flat)
         self.c.extend([tint] * len(flat))
-        t = tri.reshape(-1, 3) + base
-        self.f.extend(map(tuple, t.tolist()))
+        self.f.extend(map(tuple, (t + base).tolist()))
 
     def add_walls(self, poly, h, tint):
         # Exterior is counter-clockwise and holes clockwise (orient_polygons), so walls face outward.
@@ -130,16 +135,48 @@ def prepare(feat, lod):
             continue
         b.append((shapely.orient_polygons(p), h))
     keep = lambda g: g.area >= cfg["min_area"]
-    simp = lambda ps: [shapely.orient_polygons(p.simplify(tol, preserve_topology=True)) for p in ps if keep(p)]
+
+    def simp(ps):
+        # OSM often stacks areas (a wood inside a park, two lakes sharing a shore). Merge them:
+        # overlapping faces at one height flicker on the phone.
+        merged = as_polys(shapely.union_all([p.buffer(0) for p in ps])) if ps else []
+        return [shapely.orient_polygons(p.simplify(tol, preserve_topology=True)) for p in merged if keep(p)]
+
     roads = [(c, layer, shapely.LineString(l)) for c, layer, l in feat["roads"]
              if level_rank(ROADS[c][1]) <= rank and len(l) >= 2]
     return {
-        "buildings": b,
+        "buildings": no_shared_roofs(b),
         "land": simp(polygons(feat["land"])),
         "green": simp(polygons(feat["green"])),
         "water": simp(polygons(feat["water"])),
         "roads": roads,
     }
+
+
+def no_shared_roofs(buildings):
+    """Cut away the part of a building that overlaps another of the same height.
+
+    Duplicate or overlapping outlines are common in OSM; their roofs would sit in the same plane
+    and flicker. Taller buildings win; buildings of different heights may overlap (a podium and its tower).
+    """
+    order = sorted(range(len(buildings)), key=lambda i: -buildings[i][1])
+    tree = shapely.STRtree([p for p, _ in buildings])
+    kept, out = set(), []
+    for i in order:
+        p, h = buildings[i]
+        same = [buildings[j][0] for j in tree.query(p, predicate="intersects")
+                if j in kept and abs(buildings[j][1] - h) < 0.5]
+        if same:
+            rest = p.difference(shapely.union_all(same))
+            if rest.area < 1:
+                continue
+            for q in as_polys(rest):
+                if q.area >= 4:
+                    out.append((shapely.orient_polygons(q), h))
+        else:
+            out.append((p, h))
+        kept.add(i)
+    return out
 
 
 def as_polys(g):

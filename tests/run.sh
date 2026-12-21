@@ -17,9 +17,22 @@ $PY - "$T" <<'PY'
 import json, sys
 t = sys.argv[1]
 f = json.load(__import__("gzip").open(f"{t}/features.json.gz", "rt"))
-assert len(f["buildings"]) == 241, len(f["buildings"])      # 240 blocks + 1 courtyard school
+assert len(f["buildings"]) == 243, len(f["buildings"])      # 240 blocks, courtyard school, 2 overlapping
 assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left out
 assert any(len(b[2]) == 2 for b in f["buildings"])          # courtyard kept as a hole
+sys.path.insert(0, ".")
+from build import prepare
+import shapely
+for lod in ("street", "area"):
+    d = prepare(f, lod)
+    g = d["green"]
+    assert abs(shapely.union_all(g).area - sum(p.area for p in g)) < 1, "stacked green areas must be merged"
+    b = d["buildings"]
+    tree = shapely.STRtree([p for p, _ in b])
+    for i, (p, h) in enumerate(b):
+        for j in tree.query(p, predicate="intersects"):
+            if j != i and abs(b[j][1] - h) < 0.5:
+                assert p.intersection(b[j][0]).area < 1, "same-height roofs must not overlap"
 m = json.load(open(f"{t}/release/manifest.json"))
 assert set(m["lods"]) == {"island", "area", "street"}
 assert m["attribution"].startswith("©")

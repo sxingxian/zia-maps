@@ -60,6 +60,9 @@ way([(-900, 600), (900, 600)], {"highway": "motorway", "layer": "1", "bridge": "
 way([(-900, 650), (900, 650)], {"highway": "trunk", "tunnel": "yes"})
 way([(-600, -540), (600, -540)], {"highway": "footway"})
 way(rect(650, 200, 200, 150), {"leisure": "park"}, closed=True)
+way(rect(660, 280, 80, 60), {"natural": "wood"}, closed=True)  # stacked on the park
+way(rect(700, 400, 40, 40), {"building": "yes", "height": "30"}, closed=True)
+way(rect(710, 410, 40, 40), {"building": "yes", "height": "30"}, closed=True)  # overlaps, same height
 way(rect(700, 230, 60, 40), {"natural": "water"}, closed=True)
 for k in range(40):
     node(650 + rnd.uniform(5, 195), 200 + rnd.uniform(5, 145), {"natural": "tree"})
