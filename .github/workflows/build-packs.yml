@@ -67,7 +67,15 @@ jobs:
           GEOFABRIK: ${{ steps.c.outputs.geofabrik }}
         run: |
           mkdir -p data work src
-          get() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 20 -o "$1" "$2"; }
+          # Geofabrik turns runners away for a while when many runs download at once (curl 7), so
+          # back off for up to about 40 minutes before giving up.
+          get() {
+            for wait in 0 60 120 300 600 900; do
+              sleep $wait
+              curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 -o "$1" "$2" && return 0
+            done
+            return 1
+          }
           [ -f data/land-polygons-split-4326.zip ] || get data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
           if [ ! -f src/latest.osm.pbf ]; then
             get src/latest.osm.pbf "https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf"
