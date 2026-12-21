@@ -41,7 +41,10 @@ jobs:
           python-version: "3.13"
       - name: Tools
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+          for i in 1 2 3; do  # Ubuntu mirrors fail now and then
+            sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
           pip install $(grep -E '^(osmium|shapely)==' requirements.txt)
       - name: Month key
         id: month
@@ -117,7 +120,7 @@ jobs:
     permissions:
       contents: write # upload this region's tiles to the draft release
     strategy:
-      fail-fast: true
+      fail-fast: false # one bad job must not cancel the rest; use "Re-run failed jobs"
       max-parallel: 20
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix) }}
@@ -137,8 +140,11 @@ jobs:
           cache: npm
       - name: Tools
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq osmium-tool gdal-bin libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1
+          for i in 1 2 3; do  # Ubuntu mirrors fail now and then
+            sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq \
+              osmium-tool gdal-bin libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
           pip install -r requirements.txt
           npm ci
       - uses: actions/cache/restore@v4
@@ -220,7 +226,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | startswith(\"part-\")) | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
           gh release edit "$TAG" --draft=false
-          # Keep the two newest published releases for this country, and drop unfinished drafts.
+          # Keep the two newest published releases for this country, and drop unfinished drafts
+          # (a failed run keeps its draft, so "Re-run failed jobs" can finish it).
           code=$(echo "$CODE" | tr '[:upper:]' '[:lower:]')
           gh release list --limit 200 --json tagName,isDraft \
             --jq ".[] | select(.isDraft and (.tagName | startswith(\"$code-\")) and .tagName != \"$TAG\") | .tagName" |
@@ -229,15 +236,3 @@ jobs:
             --jq "[.[] | select(.tagName | startswith(\"$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
             while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
 
-  cleanup:
-    needs: [prepare, region, assemble]
-    if: (failure() || cancelled()) && needs.prepare.outputs.tag != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Delete the unfinished draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release delete "$TAG" --yes --repo "$GITHUB_REPOSITORY"
