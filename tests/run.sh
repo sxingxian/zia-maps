@@ -137,27 +137,34 @@ for lod in ("island", "area", "street"):
     for f in a:
         assert len(a[f].get("trees", [])) == len(b[f].get("trees", [])), f
 PY
-# Blocks are cut by size and spread over releases: force both with a tiny limit and 3 per release.
+# Blocks are cut by size and laid end to end in pack files: force both with tiny limits.
 $PY package.py "$T"/parts/* --code TEST --name "Test town" --version test --origin $ORIGIN \
-  --target 30000 --per-release 3 -o "$T/release-small" >/dev/null
+  --target 30000 --pack-bytes 60000 -o "$T/release-small" >/dev/null
 $PY verify.py "$T/release-small" >/dev/null
 $PY - "$T" <<'PY'
-import json, re, sys
+import json, os, re, sys
 t = sys.argv[1]
 sys.path.insert(0, "../tests"); from packtiles import tiles_of
 m = json.load(open(f"{t}/release-small/manifest.json"))
 arcs = m["archives"]
-assert m["format"] == 3 and len({a["size"] for a in arcs}) > 1, "expected blocks of several sizes"
+assert m["format"] == 4 and len({a["size"] for a in arcs}) > 1, "expected blocks of several sizes"
+assert len(m["packs"]) > 1, "expected several pack files"
+assert sorted(os.listdir(f"{t}/release-small")) == sorted(["manifest.json"] + [p["file"] for p in m["packs"]])
+for p in m["packs"]:
+    assert re.fullmatch(r"test_\d+\.pack", p["file"]) and (p["bytes"] <= 60000 or sum(a["pack"] == p["file"] for a in arcs) == 1), p
 for a in arcs:
+    assert re.fullmatch(r"test_(island|area|street)_\d+_-?\d+_-?\d+\.zip", a["file"]), a["file"]
     assert a["bytes"] <= 30000 + 2000 or a["tiles"] == 1, a  # zip headers and index.json add a little
-parts = {}
-for n, a in enumerate(arcs):
-    r = int(re.fullmatch(r"test_(island|area|street)_\d+_-?\d+_-?\d+_r(\d+)\.zip", a["file"])[2])
-    assert r == n // 3 + 1, a["file"]
-    parts[r] = parts.get(r, 0) + 1
-assert len(parts) > 1 and max(parts.values()) == 3, parts
 for lod in ("island", "area", "street"):
     assert {x["file"] for x in tiles_of(f"{t}/release", lod)} == {x["file"] for x in tiles_of(f"{t}/release-small", lod)}, lod
-print("tests passed")
 PY
+# A pack with a changed byte must fail verification.
+$PY - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]; m = json.load(open(f"{t}/release-small/manifest.json"))
+a = m["archives"][-1]; p = f"{t}/release-small/{a['pack']}"
+b = bytearray(open(p, "rb").read()); b[a["offset"] + 10] ^= 1; open(p, "wb").write(b)
+PY
+if $PY verify.py "$T/release-small" >/dev/null 2>&1; then echo "verify missed a changed pack"; exit 1; fi
+echo "tests passed"
 rm -rf "$T"

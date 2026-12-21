@@ -1,8 +1,9 @@
-"""Check a built pack the way the app will: signature, then every archive and tile hash.
+"""Check a built pack the way the app and server will: signature, every pack's hash, then every
+archive (read from its pack at its offset, as the server's Range request does) and tile.
 
 usage: python pipeline/verify.py release/ [--public keys/manifest-public.pem]
 """
-import argparse, base64, hashlib, json, os, sys, zipfile
+import argparse, base64, hashlib, io, json, os, zipfile
 
 ap = argparse.ArgumentParser()
 ap.add_argument("dir")
@@ -15,15 +16,24 @@ if a.public:
     load_pem_public_key(open(a.public, "rb").read()).verify(sig, body)  # raises if wrong
     print("signature ok")
 m = json.loads(body)
-seen = set()
-for arc in m["archives"]:
-    p = os.path.join(a.dir, arc["file"])
+packs = {}
+for pk in m["packs"]:
+    p = os.path.join(a.dir, pk["file"])
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
-    assert h.hexdigest() == arc["sha256"], f"archive hash: {arc['file']}"
-    with zipfile.ZipFile(p) as z:
+    assert h.hexdigest() == pk["sha256"] and os.path.getsize(p) == pk["bytes"], f"pack: {pk['file']}"
+    packs[pk["file"]] = p
+seen, ends = set(), {}
+for arc in m["archives"]:
+    assert arc["offset"] == ends.get(arc["pack"], 0), f"gap or overlap before {arc['file']}"
+    ends[arc["pack"]] = arc["offset"] + arc["bytes"]
+    with open(packs[arc["pack"]], "rb") as f:
+        f.seek(arc["offset"])
+        data = f.read(arc["bytes"])
+    assert hashlib.sha256(data).hexdigest() == arc["sha256"], f"archive hash: {arc['file']}"
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
         idx = json.loads(z.read("index.json"))
         assert (idx["lod"], idx["size"], idx["block"]) == (arc["lod"], arc["size"], arc["block"]), f"index: {arc['file']}"
         names = set(z.namelist()) - {"index.json"}
@@ -34,4 +44,5 @@ for arc in m["archives"]:
             assert hashlib.sha256(z.read(t["file"])).hexdigest() == t["sha256"], f"tile hash: {t['file']}"
             assert (arc["lod"], t["file"]) not in seen, f"tile in two archives: {t['file']}"
             seen.add((arc["lod"], t["file"]))
-print(f"ok: {len(m['archives'])} archives, {len(seen)} tiles, {m['bytes'] / 1e6:.1f} MB")
+assert all(ends.get(f, 0) == pk["bytes"] for f, pk in ((p["file"], p) for p in m["packs"])), "pack has trailing bytes"
+print(f"ok: {len(m['packs'])} packs, {len(m['archives'])} archives, {len(seen)} tiles, {m['bytes'] / 1e6:.1f} MB")

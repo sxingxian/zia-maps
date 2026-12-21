@@ -33,6 +33,138 @@
         141.1,
         6.2
       ]
+    },
+    {
+      "code": "BN",
+      "name": "Brunei",
+      "geofabrik": "asia/malaysia-singapore-brunei",
+      "bbox": [
+        114.0,
+        4.0,
+        115.4,
+        5.1
+      ]
+    },
+    {
+      "code": "TH",
+      "name": "Thailand",
+      "geofabrik": "asia/thailand",
+      "bbox": [
+        97.3,
+        5.6,
+        105.7,
+        20.5
+      ]
+    },
+    {
+      "code": "VN",
+      "name": "Vietnam",
+      "geofabrik": "asia/vietnam",
+      "bbox": [
+        102.1,
+        8.4,
+        109.5,
+        23.4
+      ]
+    },
+    {
+      "code": "PH",
+      "name": "Philippines",
+      "geofabrik": "asia/philippines",
+      "bbox": [
+        116.9,
+        4.5,
+        126.7,
+        21.2
+      ]
+    },
+    {
+      "code": "KH",
+      "name": "Cambodia",
+      "geofabrik": "asia/cambodia",
+      "bbox": [
+        102.3,
+        9.9,
+        107.7,
+        14.7
+      ]
+    },
+    {
+      "code": "LA",
+      "name": "Laos",
+      "geofabrik": "asia/laos",
+      "bbox": [
+        100.0,
+        13.9,
+        107.7,
+        22.6
+      ]
+    },
+    {
+      "code": "MM",
+      "name": "Myanmar",
+      "geofabrik": "asia/myanmar",
+      "bbox": [
+        92.1,
+        9.6,
+        101.2,
+        28.6
+      ]
+    },
+    {
+      "code": "TL",
+      "name": "Timor-Leste",
+      "geofabrik": "asia/east-timor",
+      "bbox": [
+        124.0,
+        -9.6,
+        127.4,
+        -8.1
+      ]
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "geofabrik": "asia/japan",
+      "bbox": [
+        122.9,
+        24.0,
+        146.0,
+        45.6
+      ]
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "geofabrik": "asia/south-korea",
+      "bbox": [
+        124.6,
+        33.1,
+        132.0,
+        38.7
+      ]
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "geofabrik": "asia/taiwan",
+      "bbox": [
+        118.1,
+        21.8,
+        122.1,
+        26.4
+      ]
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "geofabrik": "asia/china",
+      "bbox": [
+        73.5,
+        18.1,
+        134.8,
+        53.6
+      ]
     }
   ]
 }

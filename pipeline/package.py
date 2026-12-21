@@ -11,9 +11,11 @@ TARGET_BYTES splits into four until it fits (or is one tile). The countryside st
 light blocks; a city becomes many phone-sized ones. Each zip carries index.json: its tiles
 (position, size, SHA-256) and street trees. The manifest lists only the archives, so it stays small.
 
-GitHub allows 1,000 files per release, so a big country spreads over several releases. The file
-name says which: name_rN.zip lives in release <tag> when N is 1 and <tag>-rN otherwise. The
-manifest and its signature are always in <tag>.
+The archives are not release files of their own: Indonesia alone has thousands, and GitHub allows
+1,000 files per release and 1,000 API requests an hour per repo. They are laid end to end in a few
+pack files (<cc>_N.pack, under PACK_BYTES each; GitHub's limit is 2 GiB a file). The manifest gives
+each archive's pack, offset and length, and the server fetches it with an HTTP Range request.
+A release is manifest.json, manifest.sig and the packs.
 
 If ZIA_MAP_SIGNING_KEY (an Ed25519 private key, PEM) is set, manifest.json is signed into
 manifest.sig (base64). The app checks it with the public key in keys/manifest-public.pem,
@@ -25,7 +27,7 @@ from collections import defaultdict
 from geo import LODS
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
-PER_RELEASE = 900  # GitHub allows 1,000 assets per release; leave room for the manifest
+PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 TOP = 256  # tiles across the biggest block
 TARGET_BYTES = 8_000_000  # a neighbourhood: quick on mobile data, so zooming in to a new place waits seconds
 
@@ -49,13 +51,6 @@ def blocks(tiles, target=TARGET_BYTES, top=TOP):
     return sorted(out, key=lambda b: (-b[0], b[1], b[2]))
 
 
-def sha(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -67,7 +62,7 @@ def main():
     ap.add_argument("--origin", nargs=2, type=float, help="the country's origin, instead of --features")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--target", type=int, default=TARGET_BYTES, help="largest block in bytes (tests)")
-    ap.add_argument("--per-release", type=int, default=PER_RELEASE, help="archives per release (tests)")
+    ap.add_argument("--pack-bytes", type=int, default=PACK_BYTES, help="largest pack file (tests)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     code = a.code.lower()
@@ -90,24 +85,39 @@ def main():
     missing = [lod for lod in LODS if lod not in tiles]
     if missing:  # a half-built pack must never be published
         raise SystemExit(f"no {', '.join(missing)} tiles: that level did not build")
-    lods, archives = {}, []
+    lods, archives, packs = {}, [], []
+    tmp = os.path.join(a.out, "archive.tmp")
+    out = None
     for lod, cfg in LODS.items():
         for size, bi, bj, group in blocks(tiles[lod], a.target):
-            part = len(archives) // a.per_release + 1
-            name = f"{code}_{lod}_{size}_{bi}_{bj}_r{part}.zip"
-            path = os.path.join(a.out, name)
             group.sort(key=lambda t: t["file"])
-            with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
                 for t in group:
                     z.write(os.path.join(where[t["file"]], "tiles", t["file"]), t["file"])
                 z.writestr("index.json", json.dumps({"lod": lod, "size": size, "block": [bi, bj], "tiles": group},
                                                     separators=(",", ":")))
-            archives.append({"file": name, "lod": lod, "size": size, "block": [bi, bj], "tiles": len(group),
-                             "bytes": os.path.getsize(path), "sha256": sha(path)})
+            data = open(tmp, "rb").read()
+            if out is None or packs[-1]["bytes"] + len(data) > a.pack_bytes:
+                if out:
+                    out.close()
+                packs.append({"file": f"{code}_{len(packs) + 1}.pack", "bytes": 0, "h": hashlib.sha256()})
+                out = open(os.path.join(a.out, packs[-1]["file"]), "wb")
+            pk = packs[-1]
+            archives.append({"file": f"{code}_{lod}_{size}_{bi}_{bj}.zip", "lod": lod, "size": size, "block": [bi, bj],
+                             "tiles": len(group), "pack": pk["file"], "offset": pk["bytes"], "bytes": len(data),
+                             "sha256": hashlib.sha256(data).hexdigest()})
+            out.write(data)
+            pk["h"].update(data)
+            pk["bytes"] += len(data)
         lods[lod] = {"tile": cfg["tile"]}
+    if out:
+        out.close()
+    os.remove(tmp)
+    for pk in packs:
+        pk["sha256"] = pk.pop("h").hexdigest()
 
     manifest = {
-        "format": 3,
+        "format": 4,
         "country": a.code.upper(),
         "name": a.name,
         "version": a.version,
@@ -117,6 +127,7 @@ def main():
         "units": "metres, x east, y north (glTF: y up, z south)",
         "attribution": ATTRIBUTION,
         "bytes": sum(x["bytes"] for x in archives),
+        "packs": packs,
         "archives": archives,
         "lods": lods,
     }
@@ -132,7 +143,7 @@ def main():
     else:
         print("WARNING: ZIA_MAP_SIGNING_KEY not set, manifest is unsigned")
     big = max((x["bytes"] for x in archives), default=0)
-    print(f"{len(archives)} archives in {(len(archives) - 1) // a.per_release + 1} release(s), "
+    print(f"{len(archives)} archives in {len(packs)} pack(s), "
           f"{manifest['bytes'] / 1e6:.1f} MB, largest {big / 1e6:.1f} MB")
 
 

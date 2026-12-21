@@ -53,11 +53,13 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    a block starts at 256×256 tiles and splits into four until it is under 8 MB (or one tile), so
    the countryside stays in a few light blocks and a city becomes many phone-sized downloads.
    Each zip holds `index.json` (its tiles' positions, sizes, SHA-256 and street trees).
-   `manifest.json` (format 3) lists the archives (`lod`, `size`, `block`, `bytes`, SHA-256) and is
+   `manifest.json` (format 4) lists the archives (`lod`, `size`, `block`, `bytes`, SHA-256) and is
    signed into `manifest.sig` with Ed25519. A tile (i, j) is in the archive of its level whose
-   `block` equals (⌊i/size⌋, ⌊j/size⌋). GitHub allows 1,000 files per release, so archives are
-   named `<cc>_<lod>_<size>_<bi>_<bj>_rN.zip`: `_r1` files sit with the manifest in release
-   `<tag>`, `_rN` files in release `<tag>-rN`.
+   `block` equals (⌊i/size⌋, ⌊j/size⌋). Archives are not release files of their own (GitHub allows
+   1,000 files per release and 1,000 API requests an hour): they sit end to end in a few
+   `<cc>_N.pack` files under 1.9 GB, and each manifest entry gives its `pack`, `offset` and
+   `bytes`. The Zia server fetches one archive with an HTTP Range request and caches it in R2. A
+   release holds only `manifest.json`, `manifest.sig` and the packs.
 
 **Coordinates:** metres east (x) and north (y) of the pack's `origin_lonlat`, in WGS84
 ellipsoidal Mercator with true scale at the origin's latitude (`pipeline/geo.py` `Proj`). It is
