@@ -60,9 +60,9 @@ jobs:
       - name: Cut out the country
         env:
           CODE: ${{ steps.c.outputs.code }}
-          REL: ${{ steps.c.outputs.relation }}
         run: |
-          osmium getid -r work/src.osm.pbf "r$REL" -o work/rel.osm.pbf
+          # The country's boundary relation, found by its ISO code (with its ways and nodes).
+          osmium tags-filter work/src.osm.pbf "r/ISO3166-1=$CODE" "r/ISO3166-1:alpha2=$CODE" -o work/rel.osm.pbf
           osmium export work/rel.osm.pbf --geometry-types=polygon -o work/rel.geojson
           python pipeline/boundary.py work/rel.geojson --code "$CODE" -o work/boundary.geojson
           osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf

@@ -12,7 +12,7 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
 
 1. **Prepare:** download the country's Geofabrik extract (checked against its MD5) and the
    coastline polygons from osmdata.openstreetmap.de. Cut the country out with its OSM boundary
-   relation (`pipeline/boundary.py`), so neighbours sharing the extract stay out.
+   (the admin_level 2 relation with its ISO code) (`pipeline/boundary.py`), so neighbours sharing the extract stay out.
    `pipeline/regions.py` then splits the country into regions small enough for one runner
    (squares from 256 km down to 8 km, by count of buildings and roads; open sea is skipped).
    Each region is a parallel job that builds the area and street levels; one more job builds the
@@ -61,8 +61,7 @@ Lighting isn't baked: the phone lights tiles live from the real sun and moon.
 - **Every month:** automatic, on the 3rd at 02:00 Singapore time (`monthly.yml` starts one run
   per country).
 - **By hand:** Actions → Build map pack → Run workflow, with a country code such as `SG`.
-- **Add a country:** add it to `countries.json` with its Geofabrik path, boundary relation id and
-  bounding box.
+- **Add a country:** add it to `countries.json` with its Geofabrik path and bounding box.
 - Each country keeps its two newest releases. Older ones are deleted.
 
 ## One-time setup: signing key

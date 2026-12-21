@@ -16,6 +16,5 @@ w, s, e, n = c["bbox"]
 print(f"code={c['code']}")
 print(f"name={c['name']}")
 print(f"geofabrik={c['geofabrik']}")
-print(f"relation={int(c['relation'])}")
 print(f"bbox={w} {s} {e} {n}")
 print(f"origin={(w + e) / 2} {(s + n) / 2}")
