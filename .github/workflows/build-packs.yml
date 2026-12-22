@@ -203,8 +203,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tar -C work/build -cf "work/part-$ID.tar" .
-          gh release upload "$TAG" "work/part-$ID.tar" --clobber
+          # Release files must be under 2 GiB, and a big city's region can be more: cut the tar into pieces.
+          tar -C work/build -cf - . | split -b 1900M -d -a 2 - "work/part-$ID.tar."
+          for i in 1 2 3; do gh release upload "$TAG" work/part-"$ID".tar.* --clobber && exit 0; sleep 30; done; exit 1
 
   assemble:
     needs: [prepare, region]
@@ -227,8 +228,11 @@ jobs:
       - run: pip install $(grep -E '^(cryptography|shapely)==' requirements.txt) # shapely brings numpy, which geo.py needs
       - name: Join the regions
         run: |
-          gh release download "$TAG" -p 'part-*.tar' -D work
-          for f in work/part-*.tar; do d="work/parts/$(basename "$f" .tar)"; mkdir -p "$d"; tar -xf "$f" -C "$d"; rm "$f"; done
+          gh release download "$TAG" -p 'part-*' -D work
+          for f in work/part-*.tar.00; do
+            p=$(basename "$f" .tar.00); d="work/parts/$p"; mkdir -p "$d"
+            cat work/"$p".tar.?? | tar -xf - -C "$d"; rm work/"$p".tar.??
+          done
           # one build dir per region: wherever a level's json sits
           find work/parts -name '*.json' -printf '%h\n' | sort -u > work/dirs.txt
       - name: Package and sign
