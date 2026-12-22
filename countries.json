@@ -242,6 +242,116 @@
         178.6,
         -34.3
       ]
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        51.5,
+        22.6,
+        56.4,
+        26.1
+      ]
+    },
+    {
+      "code": "SA",
+      "name": "Saudi Arabia",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        34.5,
+        16.3,
+        55.7,
+        32.2
+      ]
+    },
+    {
+      "code": "QA",
+      "name": "Qatar",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        50.7,
+        24.4,
+        51.7,
+        26.2
+      ]
+    },
+    {
+      "code": "KW",
+      "name": "Kuwait",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        46.5,
+        28.5,
+        48.5,
+        30.1
+      ]
+    },
+    {
+      "code": "BH",
+      "name": "Bahrain",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        50.3,
+        25.5,
+        50.9,
+        26.4
+      ]
+    },
+    {
+      "code": "OM",
+      "name": "Oman",
+      "geofabrik": "asia/gcc-states",
+      "bbox": [
+        51.9,
+        16.6,
+        59.9,
+        26.5
+      ]
+    },
+    {
+      "code": "IL",
+      "name": "Israel",
+      "geofabrik": "asia/israel-and-palestine",
+      "bbox": [
+        34.2,
+        29.4,
+        35.9,
+        33.4
+      ]
+    },
+    {
+      "code": "JO",
+      "name": "Jordan",
+      "geofabrik": "asia/jordan",
+      "bbox": [
+        34.9,
+        29.1,
+        39.3,
+        33.4
+      ]
+    },
+    {
+      "code": "LB",
+      "name": "Lebanon",
+      "geofabrik": "asia/lebanon",
+      "bbox": [
+        35.1,
+        33.0,
+        36.7,
+        34.7
+      ]
+    },
+    {
+      "code": "TR",
+      "name": "Turkey",
+      "geofabrik": "europe/turkey",
+      "bbox": [
+        25.6,
+        35.8,
+        44.8,
+        42.2
+      ]
     }
   ]
 }
