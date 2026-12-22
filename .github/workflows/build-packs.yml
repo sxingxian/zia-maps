@@ -44,7 +44,7 @@ jobs:
           # Only Ubuntu's own archive is needed; the runner's extra repos (Microsoft's) sometimes 403.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.*
           for i in 1 2 3; do  # Ubuntu mirrors fail now and then
-            sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool && break
+            sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool gdal-bin zip && break
             [ $i = 3 ] && exit 1; sleep 30
           done
           pip install $(grep -E '^(osmium|shapely)==' requirements.txt)
@@ -113,13 +113,30 @@ jobs:
         env:
           ORIGIN: ${{ steps.c.outputs.origin }}
         run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN >> "$GITHUB_OUTPUT"
+      - name: Cut the coastline to the country
+        run: |
+          # The region jobs only need land polygons near this country (1 degree margin).
+          read w s e n < <(python -c "import json, shapely; from shapely.geometry import shape
+          b = shapely.union_all([shape(f['geometry']) for f in json.load(open('work/boundary.geojson'))['features']]).bounds
+          print(max(b[0]-1, -180), max(b[1]-1, -90), min(b[2]+1, 180), min(b[3]+1, 90))")
+          mkdir -p work/land/land-polygons-split-4326
+          ogr2ogr -f "ESRI Shapefile" -spat $w $s $e $n work/land/land-polygons-split-4326/land_polygons.shp \
+            /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
+          (cd work/land && zip -qr ../land.zip land-polygons-split-4326) && rm -r work/land
+          ls -la work/land.zip work/country.osm.pbf
       - name: Share the country with the region jobs
-        uses: actions/cache/save@v4
+        # An artifact, not the Actions cache: the cache's 10 GB limit evicted these while
+        # dozens of countries were queued, and the region jobs then failed.
+        uses: actions/upload-artifact@v4
         with:
+          name: country
           path: |
             work/country.osm.pbf
             work/boundary.geojson
-          key: country-${{ steps.c.outputs.code }}-${{ github.run_id }}
+            work/land.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
       - name: Draft release
         id: draft
         env:
@@ -172,25 +189,17 @@ jobs:
           done
           pip install -r requirements.txt
           npm ci
-      - uses: actions/cache/restore@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: |
-            work/country.osm.pbf
-            work/boundary.geojson
-          key: country-${{ needs.prepare.outputs.code }}-${{ github.run_id }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: data/land-polygons-split-4326.zip
-          key: land-${{ needs.prepare.outputs.month }}
-          fail-on-cache-miss: true
+          name: country
+          path: work
       - name: Build the job's regions in Blender
         env:
           JOB: ${{ toJson(matrix) }}
         run: |
           set -o pipefail
           python pipeline/job.py --job "$JOB" --origin $ORIGIN --pbf work/country.osm.pbf \
-            --boundary work/boundary.geojson --land data/land-polygons-split-4326.zip -o work/build 2>&1 \
+            --boundary work/boundary.geojson --land work/land.zip -o work/build 2>&1 \
             | grep -v -E 'Draco is not available|MeshOptimizer|^\s*$'
       - name: Keep the failing extract for debugging
         if: failure()
