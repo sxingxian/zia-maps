@@ -112,6 +112,11 @@ json.dump(j, open(f"{t}/states.geojson", "w"))
 out = subprocess.run([sys.executable, "boundary.py", f"{t}/states.geojson", "--code", "TT", "-o", f"{t}/b2.geojson"],
                      check=True, capture_output=True, text=True).stdout
 assert "1 states" in out, out
+j["features"][0]["properties"] = {"admin_level": "3", "ISO3166-1": "TT", "name": "Territory"}   # as Hong Kong is
+json.dump(j, open(f"{t}/terr.geojson", "w"))
+out = subprocess.run([sys.executable, "boundary.py", f"{t}/terr.geojson", "--code", "TT", "-o", f"{t}/b4.geojson"],
+                     check=True, capture_output=True, text=True).stdout
+assert "country: Territory" in out, out
 assert len(json.load(open(f"{t}/b2.geojson"))["features"]) == 1   # osmium extract -p reads one feature
 g = j["features"][0]["geometry"]["coordinates"][0]                 # a second state only Natural Earth has
 x0, x1 = g[1][0], g[1][0] + (g[1][0] - g[0][0])
