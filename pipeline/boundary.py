@@ -2,7 +2,8 @@
 
 usage: python pipeline/boundary.py exported.geojson --code MY [--fallback ne_admin1.geojson] -o boundary.geojson
 
-Uses the admin_level 2 area with the country's ISO code. Where that can't be assembled (a
+Uses the area with the country's ISO code: admin_level 2, or 3 or 4 for a territory
+such as Hong Kong. Where that can't be assembled (a
 maritime border that runs outside the Geofabrik extract, as Malaysia's does), it falls back to
 the union of the country's states (admin_level 4, ISO3166-2 "MY-..."). Fails if neither exists,
 so a wrong code stops the build.
@@ -25,8 +26,10 @@ a = ap.parse_args()
 code = a.code.upper()
 feats = json.load(open(a.exported))["features"]
 props = lambda f: f["properties"]
-keep = [f for f in feats if props(f).get("admin_level") == "2"
-        and code in (props(f).get("ISO3166-1"), props(f).get("ISO3166-1:alpha2"))]
+iso = [f for f in feats if code in (props(f).get("ISO3166-1"), props(f).get("ISO3166-1:alpha2"))]
+# Hong Kong, Macau and Puerto Rico have their own ISO code but sit below admin_level 2.
+keep = [f for f in iso if props(f).get("admin_level") == "2"] or \
+       [f for f in iso if props(f).get("admin_level") in ("3", "4")]
 how = "country"
 if not keep:
     keep = [f for f in feats if props(f).get("admin_level") == "4"
