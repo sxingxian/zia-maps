@@ -128,6 +128,7 @@ jobs:
           ogr2ogr -f "ESRI Shapefile" -spat $w $s $e $n work/land/land-polygons-split-4326/land_polygons.shp \
             /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
           (cd work/land && zip -qr ../land.zip land-polygons-split-4326) && rm -r work/land
+          (cd work && sha256sum country.osm.pbf boundary.geojson land.zip > country.sha256)
           ls -la work/land.zip work/country.osm.pbf
       - name: Share the country with the region jobs
         # An artifact, not the Actions cache: the cache's 10 GB limit evicted these while
@@ -139,6 +140,7 @@ jobs:
             work/country.osm.pbf
             work/boundary.geojson
             work/land.zip
+            work/country.sha256
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
@@ -194,10 +196,28 @@ jobs:
           done
           pip install -r requirements.txt
           npm ci
+      # A few downloads of the big countries (France, Germany) arrived cut short without an error,
+      # so check the files and fetch them once more if they don't match.
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: country
           path: work
+      - name: Check the country files
+        id: check1
+        continue-on-error: true
+        run: cd work && sha256sum -c country.sha256
+      - name: Clear a bad download
+        if: steps.check1.outcome != 'success'
+        run: rm -f work/country.* work/boundary.geojson work/land.zip
+      - uses: actions/download-artifact@v4
+        if: steps.check1.outcome != 'success'
+        with:
+          name: country
+          path: work
+      - name: Check the second download
+        if: steps.check1.outcome != 'success'
+        run: cd work && sha256sum -c country.sha256
       - name: Build the job's regions in Blender
         env:
           JOB: ${{ toJson(matrix) }}
