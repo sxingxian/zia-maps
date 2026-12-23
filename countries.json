@@ -759,6 +759,600 @@
         -68.3,
         19.95
       ]
+    },
+    {
+      "code": "DZ",
+      "name": "Algeria",
+      "geofabrik": "africa/algeria",
+      "bbox": [
+        -8.8,
+        18.9,
+        12.1,
+        37.2
+      ]
+    },
+    {
+      "code": "AO",
+      "name": "Angola",
+      "geofabrik": "africa/angola",
+      "bbox": [
+        11.6,
+        -18.1,
+        24.1,
+        -5.8
+      ]
+    },
+    {
+      "code": "BJ",
+      "name": "Benin",
+      "geofabrik": "africa/benin",
+      "bbox": [
+        0.7,
+        6.1,
+        3.9,
+        12.5
+      ]
+    },
+    {
+      "code": "BW",
+      "name": "Botswana",
+      "geofabrik": "africa/botswana",
+      "bbox": [
+        19.9,
+        -27.0,
+        29.5,
+        -17.7
+      ]
+    },
+    {
+      "code": "BF",
+      "name": "Burkina Faso",
+      "geofabrik": "africa/burkina-faso",
+      "bbox": [
+        -5.6,
+        9.3,
+        2.5,
+        15.2
+      ]
+    },
+    {
+      "code": "BI",
+      "name": "Burundi",
+      "geofabrik": "africa/burundi",
+      "bbox": [
+        28.9,
+        -4.6,
+        30.9,
+        -2.2
+      ]
+    },
+    {
+      "code": "CM",
+      "name": "Cameroon",
+      "geofabrik": "africa/cameroon",
+      "bbox": [
+        8.4,
+        1.6,
+        16.3,
+        13.2
+      ]
+    },
+    {
+      "code": "CV",
+      "name": "Cape Verde",
+      "geofabrik": "africa/cape-verde",
+      "bbox": [
+        -25.4,
+        14.7,
+        -22.6,
+        17.3
+      ]
+    },
+    {
+      "code": "CF",
+      "name": "Central African Republic",
+      "geofabrik": "africa/central-african-republic",
+      "bbox": [
+        14.3,
+        2.2,
+        27.5,
+        11.1
+      ]
+    },
+    {
+      "code": "TD",
+      "name": "Chad",
+      "geofabrik": "africa/chad",
+      "bbox": [
+        13.3,
+        7.4,
+        24.1,
+        23.5
+      ]
+    },
+    {
+      "code": "KM",
+      "name": "Comoros",
+      "geofabrik": "africa/comores",
+      "bbox": [
+        43.1,
+        -12.5,
+        44.6,
+        -11.3
+      ]
+    },
+    {
+      "code": "CD",
+      "name": "DR Congo",
+      "geofabrik": "africa/congo-democratic-republic",
+      "bbox": [
+        12.1,
+        -13.6,
+        31.4,
+        5.4
+      ]
+    },
+    {
+      "code": "CG",
+      "name": "Republic of the Congo",
+      "geofabrik": "africa/congo-brazzaville",
+      "bbox": [
+        11.0,
+        -5.1,
+        18.7,
+        3.8
+      ]
+    },
+    {
+      "code": "DJ",
+      "name": "Djibouti",
+      "geofabrik": "africa/djibouti",
+      "bbox": [
+        41.7,
+        10.8,
+        43.5,
+        12.8
+      ]
+    },
+    {
+      "code": "EG",
+      "name": "Egypt",
+      "geofabrik": "africa/egypt",
+      "bbox": [
+        24.6,
+        21.9,
+        37.0,
+        31.8
+      ]
+    },
+    {
+      "code": "GQ",
+      "name": "Equatorial Guinea",
+      "geofabrik": "africa/equatorial-guinea",
+      "bbox": [
+        8.3,
+        0.9,
+        11.4,
+        3.9
+      ]
+    },
+    {
+      "code": "ER",
+      "name": "Eritrea",
+      "geofabrik": "africa/eritrea",
+      "bbox": [
+        36.3,
+        12.3,
+        43.2,
+        18.1
+      ]
+    },
+    {
+      "code": "ET",
+      "name": "Ethiopia",
+      "geofabrik": "africa/ethiopia",
+      "bbox": [
+        32.9,
+        3.4,
+        48.1,
+        15.0
+      ]
+    },
+    {
+      "code": "GA",
+      "name": "Gabon",
+      "geofabrik": "africa/gabon",
+      "bbox": [
+        8.6,
+        -4.0,
+        14.6,
+        2.4
+      ]
+    },
+    {
+      "code": "GH",
+      "name": "Ghana",
+      "geofabrik": "africa/ghana",
+      "bbox": [
+        -3.3,
+        4.7,
+        1.3,
+        11.3
+      ]
+    },
+    {
+      "code": "GN",
+      "name": "Guinea",
+      "geofabrik": "africa/guinea",
+      "bbox": [
+        -15.2,
+        7.1,
+        -7.6,
+        12.8
+      ]
+    },
+    {
+      "code": "GW",
+      "name": "Guinea-Bissau",
+      "geofabrik": "africa/guinea-bissau",
+      "bbox": [
+        -16.8,
+        10.8,
+        -13.6,
+        12.8
+      ]
+    },
+    {
+      "code": "CI",
+      "name": "Ivory Coast",
+      "geofabrik": "africa/ivory-coast",
+      "bbox": [
+        -8.7,
+        4.3,
+        -2.4,
+        10.8
+      ]
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "geofabrik": "africa/kenya",
+      "bbox": [
+        33.8,
+        -4.8,
+        42.0,
+        5.6
+      ]
+    },
+    {
+      "code": "LS",
+      "name": "Lesotho",
+      "geofabrik": "africa/lesotho",
+      "bbox": [
+        27.0,
+        -30.7,
+        29.5,
+        -28.5
+      ]
+    },
+    {
+      "code": "LR",
+      "name": "Liberia",
+      "geofabrik": "africa/liberia",
+      "bbox": [
+        -11.6,
+        4.3,
+        -7.3,
+        8.6
+      ]
+    },
+    {
+      "code": "LY",
+      "name": "Libya",
+      "geofabrik": "africa/libya",
+      "bbox": [
+        9.2,
+        19.4,
+        25.3,
+        33.3
+      ]
+    },
+    {
+      "code": "MG",
+      "name": "Madagascar",
+      "geofabrik": "africa/madagascar",
+      "bbox": [
+        43.2,
+        -25.7,
+        50.6,
+        -12.0
+      ]
+    },
+    {
+      "code": "MW",
+      "name": "Malawi",
+      "geofabrik": "africa/malawi",
+      "bbox": [
+        32.6,
+        -17.2,
+        36.0,
+        -9.3
+      ]
+    },
+    {
+      "code": "ML",
+      "name": "Mali",
+      "geofabrik": "africa/mali",
+      "bbox": [
+        -12.4,
+        10.0,
+        4.3,
+        25.1
+      ]
+    },
+    {
+      "code": "MR",
+      "name": "Mauritania",
+      "geofabrik": "africa/mauritania",
+      "bbox": [
+        -17.2,
+        14.6,
+        -4.7,
+        27.4
+      ]
+    },
+    {
+      "code": "MU",
+      "name": "Mauritius",
+      "geofabrik": "africa/mauritius",
+      "bbox": [
+        57.2,
+        -20.6,
+        57.9,
+        -19.9
+      ]
+    },
+    {
+      "code": "MA",
+      "name": "Morocco",
+      "geofabrik": "africa/morocco",
+      "bbox": [
+        -17.1,
+        21.3,
+        -1.0,
+        36.0
+      ]
+    },
+    {
+      "code": "MZ",
+      "name": "Mozambique",
+      "geofabrik": "africa/mozambique",
+      "bbox": [
+        30.1,
+        -27.0,
+        40.9,
+        -10.4
+      ]
+    },
+    {
+      "code": "NA",
+      "name": "Namibia",
+      "geofabrik": "africa/namibia",
+      "bbox": [
+        11.6,
+        -29.0,
+        25.4,
+        -16.9
+      ]
+    },
+    {
+      "code": "NE",
+      "name": "Niger",
+      "geofabrik": "africa/niger",
+      "bbox": [
+        0.1,
+        11.6,
+        16.1,
+        23.6
+      ]
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "geofabrik": "africa/nigeria",
+      "bbox": [
+        2.6,
+        4.2,
+        14.7,
+        14.0
+      ]
+    },
+    {
+      "code": "RW",
+      "name": "Rwanda",
+      "geofabrik": "africa/rwanda",
+      "bbox": [
+        28.8,
+        -2.9,
+        31.0,
+        -1.0
+      ]
+    },
+    {
+      "code": "ST",
+      "name": "Sao Tome and Principe",
+      "geofabrik": "africa/sao-tome-and-principe",
+      "bbox": [
+        6.4,
+        -0.1,
+        7.6,
+        1.8
+      ]
+    },
+    {
+      "code": "SN",
+      "name": "Senegal",
+      "geofabrik": "africa/senegal-and-gambia",
+      "bbox": [
+        -17.6,
+        12.2,
+        -11.3,
+        16.8
+      ]
+    },
+    {
+      "code": "GM",
+      "name": "The Gambia",
+      "geofabrik": "africa/senegal-and-gambia",
+      "bbox": [
+        -16.9,
+        13.0,
+        -13.7,
+        13.9
+      ]
+    },
+    {
+      "code": "SC",
+      "name": "Seychelles",
+      "geofabrik": "africa/seychelles",
+      "bbox": [
+        55.3,
+        -4.9,
+        55.6,
+        -4.5
+      ]
+    },
+    {
+      "code": "SL",
+      "name": "Sierra Leone",
+      "geofabrik": "africa/sierra-leone",
+      "bbox": [
+        -13.4,
+        6.8,
+        -10.2,
+        10.1
+      ]
+    },
+    {
+      "code": "SO",
+      "name": "Somalia",
+      "geofabrik": "africa/somalia",
+      "bbox": [
+        40.9,
+        -1.8,
+        51.5,
+        12.1
+      ]
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "geofabrik": "africa/south-africa",
+      "bbox": [
+        16.3,
+        -34.9,
+        33.0,
+        -22.0
+      ]
+    },
+    {
+      "code": "SS",
+      "name": "South Sudan",
+      "geofabrik": "africa/south-sudan",
+      "bbox": [
+        24.0,
+        3.4,
+        35.4,
+        12.3
+      ]
+    },
+    {
+      "code": "SD",
+      "name": "Sudan",
+      "geofabrik": "africa/sudan",
+      "bbox": [
+        21.7,
+        8.6,
+        38.7,
+        22.3
+      ]
+    },
+    {
+      "code": "SZ",
+      "name": "Eswatini",
+      "geofabrik": "africa/swaziland",
+      "bbox": [
+        30.7,
+        -27.4,
+        32.2,
+        -25.6
+      ]
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "geofabrik": "africa/tanzania",
+      "bbox": [
+        29.2,
+        -11.8,
+        40.6,
+        -0.9
+      ]
+    },
+    {
+      "code": "TG",
+      "name": "Togo",
+      "geofabrik": "africa/togo",
+      "bbox": [
+        -0.2,
+        6.0,
+        1.9,
+        11.2
+      ]
+    },
+    {
+      "code": "TN",
+      "name": "Tunisia",
+      "geofabrik": "africa/tunisia",
+      "bbox": [
+        7.4,
+        30.1,
+        11.6,
+        37.4
+      ]
+    },
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "geofabrik": "africa/uganda",
+      "bbox": [
+        29.5,
+        -1.6,
+        35.1,
+        4.3
+      ]
+    },
+    {
+      "code": "ZM",
+      "name": "Zambia",
+      "geofabrik": "africa/zambia",
+      "bbox": [
+        21.9,
+        -18.1,
+        33.8,
+        -8.1
+      ]
+    },
+    {
+      "code": "ZW",
+      "name": "Zimbabwe",
+      "geofabrik": "africa/zimbabwe",
+      "bbox": [
+        25.1,
+        -22.5,
+        33.1,
+        -15.5
+      ]
     }
   ]
 }
