@@ -1,5 +1,5 @@
 {
-  "_note": "One entry per country pack. geofabrik = extract path on download.geofabrik.de without -latest.osm.pbf. The country outline is its OSM admin_level 2 boundary, found by the ISO code. bbox = [west, south, east, north]; its centre is the pack's origin.",
+  "_note": "One entry per country pack. geofabrik = extract path on download.geofabrik.de without -latest.osm.pbf. The country outline is its OSM admin_level 2 boundary, found by the ISO code. bbox = [west, south, east, north]; its centre is the pack's origin. US states are US-XX; near = the extracts of the states around it, for the strip of them its map also shows. An empty geofabrik means only the mirror has it. An east past 180 means the country crosses the date line.",
   "countries": [
     {
       "code": "SG",
@@ -884,7 +884,8 @@
     {
       "code": "CD",
       "name": "DR Congo",
-      "geofabrik": "africa/congo-democratic-republic", "mirror": "africa/congo_kinshasa",
+      "geofabrik": "africa/congo-democratic-republic",
+      "mirror": "africa/congo_kinshasa",
       "bbox": [
         12.1,
         -13.6,
@@ -2017,7 +2018,8 @@
     {
       "code": "PF",
       "name": "French Polynesia",
-      "geofabrik": "australia-oceania/polynesie-francaise", "mirror": "oceania/polynesie",
+      "geofabrik": "australia-oceania/polynesie-francaise",
+      "mirror": "oceania/polynesie",
       "bbox": [
         -151.6,
         -21.0,
@@ -2144,6 +2146,1156 @@
         41.2,
         180,
         81.9
+      ]
+    },
+    {
+      "code": "US-AL",
+      "name": "Alabama",
+      "geofabrik": "north-america/us/alabama",
+      "near": [
+        "north-america/us/florida",
+        "north-america/us/georgia",
+        "north-america/us/mississippi",
+        "north-america/us/tennessee"
+      ],
+      "bbox": [
+        -88.5,
+        30.1,
+        -84.9,
+        35.0
+      ]
+    },
+    {
+      "code": "US-AK",
+      "name": "Alaska",
+      "geofabrik": "north-america/us/alaska",
+      "bbox": [
+        172.0,
+        51.0,
+        230.1,
+        71.5
+      ]
+    },
+    {
+      "code": "US-AZ",
+      "name": "Arizona",
+      "geofabrik": "north-america/us/arizona",
+      "near": [
+        "north-america/us/california",
+        "north-america/us/colorado",
+        "north-america/us/new-mexico",
+        "north-america/us/nevada",
+        "north-america/us/utah"
+      ],
+      "bbox": [
+        -114.9,
+        31.3,
+        -109.0,
+        37.0
+      ]
+    },
+    {
+      "code": "US-AR",
+      "name": "Arkansas",
+      "geofabrik": "north-america/us/arkansas",
+      "near": [
+        "north-america/us/louisiana",
+        "north-america/us/missouri",
+        "north-america/us/mississippi",
+        "north-america/us/oklahoma",
+        "north-america/us/tennessee",
+        "north-america/us/texas"
+      ],
+      "bbox": [
+        -94.7,
+        33.0,
+        -89.6,
+        36.5
+      ]
+    },
+    {
+      "code": "US-CA",
+      "name": "California",
+      "geofabrik": "north-america/us/california",
+      "near": [
+        "north-america/us/arizona",
+        "north-america/us/nevada",
+        "north-america/us/oregon"
+      ],
+      "bbox": [
+        -124.5,
+        32.5,
+        -114.1,
+        42.0
+      ]
+    },
+    {
+      "code": "US-CO",
+      "name": "Colorado",
+      "geofabrik": "north-america/us/colorado",
+      "near": [
+        "north-america/us/arizona",
+        "north-america/us/kansas",
+        "north-america/us/nebraska",
+        "north-america/us/new-mexico",
+        "north-america/us/oklahoma",
+        "north-america/us/utah",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -109.1,
+        37.0,
+        -102.0,
+        41.0
+      ]
+    },
+    {
+      "code": "US-CT",
+      "name": "Connecticut",
+      "geofabrik": "north-america/us/connecticut",
+      "near": [
+        "north-america/us/massachusetts",
+        "north-america/us/new-york",
+        "north-america/us/rhode-island"
+      ],
+      "bbox": [
+        -73.8,
+        40.9,
+        -71.8,
+        42.1
+      ]
+    },
+    {
+      "code": "US-DE",
+      "name": "Delaware",
+      "geofabrik": "north-america/us/delaware",
+      "near": [
+        "north-america/us/maryland",
+        "north-america/us/new-jersey",
+        "north-america/us/pennsylvania"
+      ],
+      "bbox": [
+        -75.8,
+        38.4,
+        -75.0,
+        39.9
+      ]
+    },
+    {
+      "code": "US-DC",
+      "name": "Washington, D.C.",
+      "geofabrik": "north-america/us/district-of-columbia",
+      "near": [
+        "north-america/us/maryland",
+        "north-america/us/virginia"
+      ],
+      "bbox": [
+        -77.2,
+        38.7,
+        -76.9,
+        39.0
+      ]
+    },
+    {
+      "code": "US-FL",
+      "name": "Florida",
+      "geofabrik": "north-america/us/florida",
+      "near": [
+        "north-america/us/alabama",
+        "north-america/us/georgia"
+      ],
+      "bbox": [
+        -87.7,
+        24.4,
+        -79.9,
+        31.0
+      ]
+    },
+    {
+      "code": "US-GA",
+      "name": "Georgia",
+      "geofabrik": "north-america/us/georgia",
+      "near": [
+        "north-america/us/alabama",
+        "north-america/us/florida",
+        "north-america/us/north-carolina",
+        "north-america/us/south-carolina",
+        "north-america/us/tennessee"
+      ],
+      "bbox": [
+        -85.7,
+        30.3,
+        -80.8,
+        35.0
+      ]
+    },
+    {
+      "code": "US-HI",
+      "name": "Hawaii",
+      "geofabrik": "north-america/us/hawaii",
+      "bbox": [
+        -160.3,
+        18.9,
+        -154.8,
+        22.3
+      ]
+    },
+    {
+      "code": "US-ID",
+      "name": "Idaho",
+      "geofabrik": "north-america/us/idaho",
+      "near": [
+        "north-america/us/montana",
+        "north-america/us/nevada",
+        "north-america/us/oregon",
+        "north-america/us/utah",
+        "north-america/us/washington",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -117.3,
+        41.9,
+        -111.0,
+        49.0
+      ]
+    },
+    {
+      "code": "US-IL",
+      "name": "Illinois",
+      "geofabrik": "north-america/us/illinois",
+      "near": [
+        "north-america/us/iowa",
+        "north-america/us/indiana",
+        "north-america/us/kentucky",
+        "north-america/us/missouri",
+        "north-america/us/wisconsin"
+      ],
+      "bbox": [
+        -91.6,
+        36.9,
+        -87.0,
+        42.5
+      ]
+    },
+    {
+      "code": "US-IN",
+      "name": "Indiana",
+      "geofabrik": "north-america/us/indiana",
+      "near": [
+        "north-america/us/illinois",
+        "north-america/us/kentucky",
+        "north-america/us/michigan",
+        "north-america/us/ohio"
+      ],
+      "bbox": [
+        -88.1,
+        37.7,
+        -84.8,
+        41.8
+      ]
+    },
+    {
+      "code": "US-IA",
+      "name": "Iowa",
+      "geofabrik": "north-america/us/iowa",
+      "near": [
+        "north-america/us/illinois",
+        "north-america/us/minnesota",
+        "north-america/us/missouri",
+        "north-america/us/nebraska",
+        "north-america/us/south-dakota",
+        "north-america/us/wisconsin"
+      ],
+      "bbox": [
+        -96.7,
+        40.3,
+        -90.1,
+        43.5
+      ]
+    },
+    {
+      "code": "US-KS",
+      "name": "Kansas",
+      "geofabrik": "north-america/us/kansas",
+      "near": [
+        "north-america/us/colorado",
+        "north-america/us/missouri",
+        "north-america/us/nebraska",
+        "north-america/us/oklahoma"
+      ],
+      "bbox": [
+        -102.1,
+        36.9,
+        -94.6,
+        40.0
+      ]
+    },
+    {
+      "code": "US-KY",
+      "name": "Kentucky",
+      "geofabrik": "north-america/us/kentucky",
+      "near": [
+        "north-america/us/illinois",
+        "north-america/us/indiana",
+        "north-america/us/missouri",
+        "north-america/us/ohio",
+        "north-america/us/tennessee",
+        "north-america/us/virginia",
+        "north-america/us/west-virginia"
+      ],
+      "bbox": [
+        -89.6,
+        36.5,
+        -81.9,
+        39.2
+      ]
+    },
+    {
+      "code": "US-LA",
+      "name": "Louisiana",
+      "geofabrik": "north-america/us/louisiana",
+      "near": [
+        "north-america/us/arkansas",
+        "north-america/us/mississippi",
+        "north-america/us/texas"
+      ],
+      "bbox": [
+        -94.1,
+        28.9,
+        -88.8,
+        33.0
+      ]
+    },
+    {
+      "code": "US-ME",
+      "name": "Maine",
+      "geofabrik": "north-america/us/maine",
+      "near": [
+        "north-america/us/new-hampshire"
+      ],
+      "bbox": [
+        -71.1,
+        43.0,
+        -66.9,
+        47.5
+      ]
+    },
+    {
+      "code": "US-MD",
+      "name": "Maryland",
+      "geofabrik": "north-america/us/maryland",
+      "near": [
+        "north-america/us/district-of-columbia",
+        "north-america/us/delaware",
+        "north-america/us/pennsylvania",
+        "north-america/us/virginia",
+        "north-america/us/west-virginia"
+      ],
+      "bbox": [
+        -79.5,
+        37.9,
+        -75.0,
+        39.8
+      ]
+    },
+    {
+      "code": "US-MA",
+      "name": "Massachusetts",
+      "geofabrik": "north-america/us/massachusetts",
+      "near": [
+        "north-america/us/connecticut",
+        "north-america/us/new-hampshire",
+        "north-america/us/new-york",
+        "north-america/us/rhode-island",
+        "north-america/us/vermont"
+      ],
+      "bbox": [
+        -73.6,
+        41.2,
+        -69.9,
+        42.9
+      ]
+    },
+    {
+      "code": "US-MI",
+      "name": "Michigan",
+      "geofabrik": "north-america/us/michigan",
+      "near": [
+        "north-america/us/indiana",
+        "north-america/us/ohio",
+        "north-america/us/wisconsin"
+      ],
+      "bbox": [
+        -90.5,
+        41.7,
+        -82.1,
+        48.3
+      ]
+    },
+    {
+      "code": "US-MN",
+      "name": "Minnesota",
+      "geofabrik": "north-america/us/minnesota",
+      "near": [
+        "north-america/us/iowa",
+        "north-america/us/north-dakota",
+        "north-america/us/south-dakota",
+        "north-america/us/wisconsin"
+      ],
+      "bbox": [
+        -97.3,
+        43.5,
+        -89.4,
+        49.4
+      ]
+    },
+    {
+      "code": "US-MS",
+      "name": "Mississippi",
+      "geofabrik": "north-america/us/mississippi",
+      "near": [
+        "north-america/us/alabama",
+        "north-america/us/arkansas",
+        "north-america/us/louisiana",
+        "north-america/us/tennessee"
+      ],
+      "bbox": [
+        -91.7,
+        30.1,
+        -88.1,
+        35.0
+      ]
+    },
+    {
+      "code": "US-MO",
+      "name": "Missouri",
+      "geofabrik": "north-america/us/missouri",
+      "near": [
+        "north-america/us/arkansas",
+        "north-america/us/iowa",
+        "north-america/us/illinois",
+        "north-america/us/kansas",
+        "north-america/us/kentucky",
+        "north-america/us/nebraska",
+        "north-america/us/oklahoma",
+        "north-america/us/tennessee"
+      ],
+      "bbox": [
+        -95.8,
+        36.0,
+        -89.1,
+        40.6
+      ]
+    },
+    {
+      "code": "US-MT",
+      "name": "Montana",
+      "geofabrik": "north-america/us/montana",
+      "near": [
+        "north-america/us/idaho",
+        "north-america/us/north-dakota",
+        "north-america/us/south-dakota",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -116.1,
+        44.3,
+        -104.0,
+        49.0
+      ]
+    },
+    {
+      "code": "US-NE",
+      "name": "Nebraska",
+      "geofabrik": "north-america/us/nebraska",
+      "near": [
+        "north-america/us/colorado",
+        "north-america/us/iowa",
+        "north-america/us/kansas",
+        "north-america/us/missouri",
+        "north-america/us/south-dakota",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -104.1,
+        40.0,
+        -95.3,
+        43.0
+      ]
+    },
+    {
+      "code": "US-NV",
+      "name": "Nevada",
+      "geofabrik": "north-america/us/nevada",
+      "near": [
+        "north-america/us/arizona",
+        "north-america/us/california",
+        "north-america/us/idaho",
+        "north-america/us/oregon",
+        "north-america/us/utah"
+      ],
+      "bbox": [
+        -120.0,
+        35.0,
+        -114.0,
+        42.0
+      ]
+    },
+    {
+      "code": "US-NH",
+      "name": "New Hampshire",
+      "geofabrik": "north-america/us/new-hampshire",
+      "near": [
+        "north-america/us/massachusetts",
+        "north-america/us/maine",
+        "north-america/us/vermont"
+      ],
+      "bbox": [
+        -72.6,
+        42.7,
+        -70.6,
+        45.3
+      ]
+    },
+    {
+      "code": "US-NJ",
+      "name": "New Jersey",
+      "geofabrik": "north-america/us/new-jersey",
+      "near": [
+        "north-america/us/delaware",
+        "north-america/us/new-york",
+        "north-america/us/pennsylvania"
+      ],
+      "bbox": [
+        -75.6,
+        38.9,
+        -73.9,
+        41.4
+      ]
+    },
+    {
+      "code": "US-NM",
+      "name": "New Mexico",
+      "geofabrik": "north-america/us/new-mexico",
+      "near": [
+        "north-america/us/arizona",
+        "north-america/us/colorado",
+        "north-america/us/oklahoma",
+        "north-america/us/texas",
+        "north-america/us/utah"
+      ],
+      "bbox": [
+        -109.1,
+        31.3,
+        -103.0,
+        37.0
+      ]
+    },
+    {
+      "code": "US-NY",
+      "name": "New York",
+      "geofabrik": "north-america/us/new-york",
+      "near": [
+        "north-america/us/connecticut",
+        "north-america/us/massachusetts",
+        "north-america/us/new-jersey",
+        "north-america/us/pennsylvania",
+        "north-america/us/vermont"
+      ],
+      "bbox": [
+        -79.8,
+        40.5,
+        -71.8,
+        45.0
+      ]
+    },
+    {
+      "code": "US-NC",
+      "name": "North Carolina",
+      "geofabrik": "north-america/us/north-carolina",
+      "near": [
+        "north-america/us/georgia",
+        "north-america/us/south-carolina",
+        "north-america/us/tennessee",
+        "north-america/us/virginia"
+      ],
+      "bbox": [
+        -84.4,
+        33.8,
+        -75.4,
+        36.6
+      ]
+    },
+    {
+      "code": "US-ND",
+      "name": "North Dakota",
+      "geofabrik": "north-america/us/north-dakota",
+      "near": [
+        "north-america/us/minnesota",
+        "north-america/us/montana",
+        "north-america/us/south-dakota"
+      ],
+      "bbox": [
+        -104.1,
+        45.9,
+        -96.5,
+        49.0
+      ]
+    },
+    {
+      "code": "US-OH",
+      "name": "Ohio",
+      "geofabrik": "north-america/us/ohio",
+      "near": [
+        "north-america/us/indiana",
+        "north-america/us/kentucky",
+        "north-america/us/michigan",
+        "north-america/us/pennsylvania",
+        "north-america/us/west-virginia"
+      ],
+      "bbox": [
+        -84.9,
+        38.4,
+        -80.5,
+        42.0
+      ]
+    },
+    {
+      "code": "US-OK",
+      "name": "Oklahoma",
+      "geofabrik": "north-america/us/oklahoma",
+      "near": [
+        "north-america/us/arkansas",
+        "north-america/us/colorado",
+        "north-america/us/kansas",
+        "north-america/us/missouri",
+        "north-america/us/new-mexico",
+        "north-america/us/texas"
+      ],
+      "bbox": [
+        -103.0,
+        33.6,
+        -94.4,
+        37.0
+      ]
+    },
+    {
+      "code": "US-OR",
+      "name": "Oregon",
+      "geofabrik": "north-america/us/oregon",
+      "near": [
+        "north-america/us/california",
+        "north-america/us/idaho",
+        "north-america/us/nevada",
+        "north-america/us/washington"
+      ],
+      "bbox": [
+        -124.6,
+        42.0,
+        -116.4,
+        46.3
+      ]
+    },
+    {
+      "code": "US-PA",
+      "name": "Pennsylvania",
+      "geofabrik": "north-america/us/pennsylvania",
+      "near": [
+        "north-america/us/delaware",
+        "north-america/us/maryland",
+        "north-america/us/new-jersey",
+        "north-america/us/new-york",
+        "north-america/us/ohio",
+        "north-america/us/west-virginia"
+      ],
+      "bbox": [
+        -80.6,
+        39.7,
+        -74.7,
+        42.3
+      ]
+    },
+    {
+      "code": "US-RI",
+      "name": "Rhode Island",
+      "geofabrik": "north-america/us/rhode-island",
+      "near": [
+        "north-america/us/connecticut",
+        "north-america/us/massachusetts"
+      ],
+      "bbox": [
+        -71.9,
+        41.1,
+        -71.1,
+        42.0
+      ]
+    },
+    {
+      "code": "US-SC",
+      "name": "South Carolina",
+      "geofabrik": "north-america/us/south-carolina",
+      "near": [
+        "north-america/us/georgia",
+        "north-america/us/north-carolina"
+      ],
+      "bbox": [
+        -83.4,
+        32.0,
+        -78.5,
+        35.2
+      ]
+    },
+    {
+      "code": "US-SD",
+      "name": "South Dakota",
+      "geofabrik": "north-america/us/south-dakota",
+      "near": [
+        "north-america/us/iowa",
+        "north-america/us/minnesota",
+        "north-america/us/montana",
+        "north-america/us/north-dakota",
+        "north-america/us/nebraska",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -104.1,
+        42.5,
+        -96.4,
+        45.9
+      ]
+    },
+    {
+      "code": "US-TN",
+      "name": "Tennessee",
+      "geofabrik": "north-america/us/tennessee",
+      "near": [
+        "north-america/us/alabama",
+        "north-america/us/arkansas",
+        "north-america/us/georgia",
+        "north-america/us/kentucky",
+        "north-america/us/missouri",
+        "north-america/us/mississippi",
+        "north-america/us/north-carolina",
+        "north-america/us/virginia"
+      ],
+      "bbox": [
+        -90.4,
+        35.0,
+        -81.6,
+        36.7
+      ]
+    },
+    {
+      "code": "US-TX",
+      "name": "Texas",
+      "geofabrik": "north-america/us/texas",
+      "near": [
+        "north-america/us/arkansas",
+        "north-america/us/louisiana",
+        "north-america/us/new-mexico",
+        "north-america/us/oklahoma"
+      ],
+      "bbox": [
+        -106.7,
+        25.8,
+        -93.5,
+        36.5
+      ]
+    },
+    {
+      "code": "US-UT",
+      "name": "Utah",
+      "geofabrik": "north-america/us/utah",
+      "near": [
+        "north-america/us/arizona",
+        "north-america/us/colorado",
+        "north-america/us/idaho",
+        "north-america/us/new-mexico",
+        "north-america/us/nevada",
+        "north-america/us/wyoming"
+      ],
+      "bbox": [
+        -114.1,
+        37.0,
+        -109.0,
+        42.0
+      ]
+    },
+    {
+      "code": "US-VT",
+      "name": "Vermont",
+      "geofabrik": "north-america/us/vermont",
+      "near": [
+        "north-america/us/massachusetts",
+        "north-america/us/new-hampshire",
+        "north-america/us/new-york"
+      ],
+      "bbox": [
+        -73.5,
+        42.7,
+        -71.4,
+        45.0
+      ]
+    },
+    {
+      "code": "US-VA",
+      "name": "Virginia",
+      "geofabrik": "north-america/us/virginia",
+      "near": [
+        "north-america/us/district-of-columbia",
+        "north-america/us/kentucky",
+        "north-america/us/maryland",
+        "north-america/us/north-carolina",
+        "north-america/us/tennessee",
+        "north-america/us/west-virginia"
+      ],
+      "bbox": [
+        -83.7,
+        36.5,
+        -75.2,
+        39.5
+      ]
+    },
+    {
+      "code": "US-WA",
+      "name": "Washington",
+      "geofabrik": "north-america/us/washington",
+      "near": [
+        "north-america/us/idaho",
+        "north-america/us/oregon"
+      ],
+      "bbox": [
+        -124.8,
+        45.5,
+        -116.9,
+        49.0
+      ]
+    },
+    {
+      "code": "US-WV",
+      "name": "West Virginia",
+      "geofabrik": "north-america/us/west-virginia",
+      "near": [
+        "north-america/us/kentucky",
+        "north-america/us/maryland",
+        "north-america/us/ohio",
+        "north-america/us/pennsylvania",
+        "north-america/us/virginia"
+      ],
+      "bbox": [
+        -82.7,
+        37.2,
+        -77.7,
+        40.7
+      ]
+    },
+    {
+      "code": "US-WI",
+      "name": "Wisconsin",
+      "geofabrik": "north-america/us/wisconsin",
+      "near": [
+        "north-america/us/iowa",
+        "north-america/us/illinois",
+        "north-america/us/michigan",
+        "north-america/us/minnesota"
+      ],
+      "bbox": [
+        -92.9,
+        42.4,
+        -86.2,
+        47.1
+      ]
+    },
+    {
+      "code": "US-WY",
+      "name": "Wyoming",
+      "geofabrik": "north-america/us/wyoming",
+      "near": [
+        "north-america/us/colorado",
+        "north-america/us/idaho",
+        "north-america/us/montana",
+        "north-america/us/nebraska",
+        "north-america/us/south-dakota",
+        "north-america/us/utah"
+      ],
+      "bbox": [
+        -111.1,
+        41.0,
+        -104.0,
+        45.0
+      ]
+    },
+    {
+      "code": "FJ",
+      "name": "Fiji",
+      "geofabrik": "australia-oceania/fiji",
+      "bbox": [
+        176.8,
+        -21.1,
+        182.1,
+        -12.4
+      ]
+    },
+    {
+      "code": "KI",
+      "name": "Kiribati",
+      "geofabrik": "australia-oceania/kiribati",
+      "bbox": [
+        169.5,
+        -11.5,
+        210.0,
+        5.0
+      ]
+    },
+    {
+      "code": "AS",
+      "name": "American Samoa",
+      "geofabrik": "australia-oceania/american-oceania",
+      "bbox": [
+        -171.2,
+        -14.6,
+        -168.1,
+        -11.0
+      ]
+    },
+    {
+      "code": "GU",
+      "name": "Guam",
+      "geofabrik": "australia-oceania/american-oceania",
+      "bbox": [
+        144.6,
+        13.2,
+        145.0,
+        13.7
+      ]
+    },
+    {
+      "code": "MP",
+      "name": "Northern Mariana Islands",
+      "geofabrik": "australia-oceania/american-oceania",
+      "bbox": [
+        144.8,
+        14.0,
+        146.1,
+        20.6
+      ]
+    },
+    {
+      "code": "WF",
+      "name": "Wallis and Futuna",
+      "geofabrik": "australia-oceania/wallis-et-futuna",
+      "bbox": [
+        -178.3,
+        -14.4,
+        -176.1,
+        -13.1
+      ]
+    },
+    {
+      "code": "NU",
+      "name": "Niue",
+      "geofabrik": "australia-oceania/niue",
+      "bbox": [
+        -170.0,
+        -19.2,
+        -169.7,
+        -18.9
+      ]
+    },
+    {
+      "code": "VI",
+      "name": "U.S. Virgin Islands",
+      "geofabrik": "north-america/us/us-virgin-islands",
+      "bbox": [
+        -65.2,
+        17.6,
+        -64.5,
+        18.5
+      ]
+    },
+    {
+      "code": "GP",
+      "name": "Guadeloupe",
+      "geofabrik": "europe/france/guadeloupe",
+      "bbox": [
+        -61.9,
+        15.8,
+        -61.0,
+        16.6
+      ]
+    },
+    {
+      "code": "MQ",
+      "name": "Martinique",
+      "geofabrik": "europe/france/martinique",
+      "bbox": [
+        -61.3,
+        14.3,
+        -60.8,
+        14.9
+      ]
+    },
+    {
+      "code": "RE",
+      "name": "Réunion",
+      "geofabrik": "europe/france/reunion",
+      "bbox": [
+        55.2,
+        -21.4,
+        55.9,
+        -20.8
+      ]
+    },
+    {
+      "code": "YT",
+      "name": "Mayotte",
+      "geofabrik": "europe/france/mayotte",
+      "bbox": [
+        45.0,
+        -13.1,
+        45.3,
+        -12.6
+      ]
+    },
+    {
+      "code": "IM",
+      "name": "Isle of Man",
+      "geofabrik": "europe/isle-of-man",
+      "bbox": [
+        -4.9,
+        54.0,
+        -4.3,
+        54.5
+      ]
+    },
+    {
+      "code": "GG",
+      "name": "Guernsey",
+      "geofabrik": "europe/guernsey-jersey",
+      "bbox": [
+        -2.7,
+        49.4,
+        -2.1,
+        49.8
+      ]
+    },
+    {
+      "code": "JE",
+      "name": "Jersey",
+      "geofabrik": "europe/guernsey-jersey",
+      "bbox": [
+        -2.3,
+        49.1,
+        -1.9,
+        49.3
+      ]
+    },
+    {
+      "code": "TT",
+      "name": "Trinidad and Tobago",
+      "geofabrik": "",
+      "mirror": "central-america/trinidad_and_tobago",
+      "bbox": [
+        -62.0,
+        10.0,
+        -60.4,
+        11.4
+      ]
+    },
+    {
+      "code": "BB",
+      "name": "Barbados",
+      "geofabrik": "",
+      "mirror": "central-america/barbados",
+      "bbox": [
+        -59.7,
+        13.0,
+        -59.4,
+        13.4
+      ]
+    },
+    {
+      "code": "LC",
+      "name": "Saint Lucia",
+      "geofabrik": "",
+      "mirror": "central-america/saint_lucia",
+      "bbox": [
+        -61.1,
+        13.7,
+        -60.8,
+        14.2
+      ]
+    },
+    {
+      "code": "GD",
+      "name": "Grenada",
+      "geofabrik": "",
+      "mirror": "central-america/grenada",
+      "bbox": [
+        -61.9,
+        11.9,
+        -61.3,
+        12.6
+      ]
+    },
+    {
+      "code": "VC",
+      "name": "Saint Vincent and the Grenadines",
+      "geofabrik": "",
+      "mirror": "central-america/saint_vincent_and_the_grenadines",
+      "bbox": [
+        -61.5,
+        12.5,
+        -61.1,
+        13.4
+      ]
+    },
+    {
+      "code": "AG",
+      "name": "Antigua and Barbuda",
+      "geofabrik": "",
+      "mirror": "central-america/antigua_and_barbuda",
+      "bbox": [
+        -62.0,
+        16.9,
+        -61.6,
+        17.8
+      ]
+    },
+    {
+      "code": "DM",
+      "name": "Dominica",
+      "geofabrik": "",
+      "mirror": "central-america/dominica",
+      "bbox": [
+        -61.5,
+        15.2,
+        -61.2,
+        15.7
+      ]
+    },
+    {
+      "code": "KN",
+      "name": "Saint Kitts and Nevis",
+      "geofabrik": "",
+      "mirror": "central-america/saint_kitts_and_nevis",
+      "bbox": [
+        -62.9,
+        17.0,
+        -62.5,
+        17.5
+      ]
+    },
+    {
+      "code": "BM",
+      "name": "Bermuda",
+      "geofabrik": "",
+      "mirror": "north-america/bermuda",
+      "bbox": [
+        -64.9,
+        32.2,
+        -64.6,
+        32.4
       ]
     }
   ]

@@ -127,6 +127,51 @@ out = subprocess.run([sys.executable, "boundary.py", f"{t}/states.geojson", "--c
                       "-o", f"{t}/b3.geojson"], check=True, capture_output=True, text=True).stdout
 assert "East from Natural Earth" in out, out
 PY
+# A US state is grown a little into the next state, but not into another country.
+$PY - "$T" <<'PY'
+import json, subprocess, sys
+from shapely.geometry import box, mapping, shape
+t = sys.argv[1]
+f = lambda p, g: {"type": "Feature", "properties": p, "geometry": mapping(g)}
+fc = lambda *fs: {"type": "FeatureCollection", "features": list(fs)}
+json.dump(fc(f({"admin_level": "4", "ISO3166-2": "US-NY", "name": "NY"}, box(0, 0, 2, 2)),
+             f({"admin_level": "4", "ISO3166-2": "US-NJ", "name": "NJ"}, box(2, 0, 4, 2))), open(f"{t}/us.geojson", "w"))
+json.dump(fc(f({"iso_a2": "CA", "iso_3166_2": "CA-ON", "name": "Ontario"}, box(-1, 2, 5, 4))), open(f"{t}/ca.geojson", "w"))
+run = lambda code: subprocess.run([sys.executable, "boundary.py", f"{t}/us.geojson", "--code", code, "--fallback", f"{t}/ca.geojson",
+                                   "-o", f"{t}/ny.geojson"], capture_output=True, text=True)
+r = run("US-NY"); assert r.returncode == 0, r.stderr
+w, s, e, n = shape(json.load(open(f"{t}/ny.geojson"))["features"][0]["geometry"]).bounds
+assert abs(e - 2.3) < 1e-6 and abs(n - 2) < 1e-6, (e, n)
+assert run("US-ZZ").returncode, "a state that is not there must stop the build"
+PY
+# A country on the date line comes out in one piece, with every id and tag kept.
+mkdir -p "$T/fj" && $PY - "$T/fj" <<'PY'
+import json, sys, osmium
+from shapely.geometry import MultiPolygon, box, mapping
+d = sys.argv[1]
+w = osmium.SimpleWriter(f"{d}/country.osm.pbf")
+for i, lon in enumerate((179.9, 180, -180, -179.9)):
+    w.add_node(osmium.osm.mutable.Node(id=i + 1, version=1, location=(lon, -17)))
+w.add_way(osmium.osm.mutable.Way(id=9, version=1, nodes=[1, 2], tags={"highway": "primary"}))
+w.close()
+fc = lambda g: {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": mapping(g)}]}
+east, west = box(179, -18, 180, -16), box(-180, -18, -179, -16)
+json.dump(fc(MultiPolygon([east, west])), open(f"{d}/boundary.geojson", "w"))
+json.dump(fc(east), open(f"{d}/land-east.geojson", "w")); json.dump(fc(west), open(f"{d}/land-west.geojson", "w"))
+PY
+$PY dateline.py "$T/fj" >/dev/null
+$PY - "$T/fj" <<'PY'
+import json, sys, osmium
+from shapely.geometry import shape
+d, at, ways = sys.argv[1], {}, {}
+for o in osmium.FileProcessor(f"{d}/country.osm.pbf"):
+    if o.is_node(): at[o.id] = round(o.location.lon, 6)
+    else: ways[o.id] = dict(o.tags)
+assert at == {1: -0.1, 2: 0, 3: 0, 4: 0.1} and ways == {9: {"highway": "primary"}}, (at, ways)
+g = shape(json.load(open(f"{d}/boundary.geojson"))["features"][0]["geometry"])
+assert g.geom_type == "Polygon" and all(abs(a - b) < 1e-5 for a, b in zip(g.bounds, (-1, -18, 1, -16))), g.bounds
+assert len(json.load(open(f"{d}/land.geojson"))["features"]) == 2
+PY
 if $PY boundary.py "$T/rel.geojson" --code XX -o "$T/none.geojson" 2>/dev/null; then
   echo "a wrong relation must stop the build"; exit 1
 fi

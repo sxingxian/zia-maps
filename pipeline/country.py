@@ -15,9 +15,21 @@ c = pick[0]
 w, s, e, n = c["bbox"]
 print(f"code={c['code']}")
 print(f"name={c['name']}")
-print(f"geofabrik={c['geofabrik']}")
-# OpenStreetMap France spells some paths differently; "mirror" in countries.json covers the rest
-region, _, name = c["geofabrik"].replace("australia-oceania/", "oceania/").rpartition("/")
-print("mirror=" + c.get("mirror", f"{region}/{name.replace('-', '_')}".lstrip("/")))
+# A US state is built with a strip of its neighbours ("near"), from their extracts too
+sources = [c["geofabrik"], *c.get("near", [])]
+print("geofabrik=" + " ".join(s or "-" for s in sources))  # "-": only the mirror has it
+print("key=" + (sources[0] or c["mirror"] if len(sources) == 1 else c["code"]))
+
+
+def mirror(path):  # OpenStreetMap France spells some paths differently; "mirror" in countries.json covers the rest
+    region, _, name = path.replace("australia-oceania/", "oceania/").rpartition("/")
+    return f"{region}/{name.replace('-', '_')}".lstrip("/")
+
+
+print("mirror=" + " ".join([c.get("mirror") or mirror(sources[0]), *map(mirror, sources[1:])]))
 print(f"bbox={w} {s} {e} {n}")
-print(f"origin={(w + e) / 2} {(s + n) / 2}")
+# East of 180: the country crosses the date line, and is built turned half way round (dateline.py)
+lon, lat = (w + e) / 2, (s + n) / 2
+print(f"dateline={'yes' if e > 180 else ''}")
+print(f"true_origin={lon - 360 if lon > 180 else lon} {lat}")
+print(f"origin={lon - 180 if e > 180 else lon} {lat}")

@@ -12,6 +12,9 @@ A state whose own border also runs outside the extract (Sabah) is filled from Na
 admin-1 polygons (--fallback): grown 22 km (the territorial sea) for offshore islands, minus the other
 countries' land, so it never takes a neighbour's town. The same goes for a whole country without a usable
 border in the extract (Palestine, Tuvalu).
+
+A US state (US-NY) is grown by about 30 km into the states around it, never into another country: New York's
+map must not stop at the Hudson.
 """
 import argparse, json, sys
 
@@ -25,6 +28,8 @@ ap.add_argument("--fallback", help="Natural Earth ne_10m_admin_1_states_province
 ap.add_argument("-o", "--out", required=True)
 a = ap.parse_args()
 code = a.code.upper()
+nation = code[:2]
+MARGIN = 0.3  # degrees
 feats = json.load(open(a.exported))["features"]
 props = lambda f: f["properties"]
 iso = [f for f in feats if code in (props(f).get("ISO3166-1"), props(f).get("ISO3166-1:alpha2"))]
@@ -32,17 +37,26 @@ iso = [f for f in feats if code in (props(f).get("ISO3166-1"), props(f).get("ISO
 keep = [f for f in iso if props(f).get("admin_level") == "2"] or \
        [f for f in iso if props(f).get("admin_level") in ("3", "4")]
 how = "country"
-if not keep:
+if code != nation:
+    keep = [f for f in feats if props(f).get("admin_level") == "4" and props(f).get("ISO3166-2") == code]
+    how = "state"
+elif not keep:
     keep = [f for f in feats if props(f).get("admin_level") == "4"
             and str(props(f).get("ISO3166-2", "")).startswith(code + "-")]
     how = f"{len(keep)} states"
 ne = json.load(open(a.fallback))["features"] if a.fallback else []
+if code != nation and not keep:
+    sys.exit(f"no outline for {code} in {a.exported}")
 if not keep and not any(f["properties"].get("iso_a2") == code for f in ne):
     found = sorted({(props(f).get("admin_level"), props(f).get("ISO3166-1") or props(f).get("ISO3166-2"),
                      props(f).get("name")) for f in feats}, key=str)[:40]
     sys.exit(f"no outline for {code} in {a.exported}; areas found: {found}")
 outline = shapely.union_all([shape(f["geometry"]).buffer(0) for f in keep])
-if how != "country":
+if how == "state":
+    grown = outline.buffer(MARGIN)
+    abroad = [shape(f["geometry"]) for f in ne if f["properties"].get("iso_a2") != nation and shape(f["geometry"]).intersects(grown)]
+    outline = outline.union(grown.difference(shapely.union_all(abroad))).intersection(shapely.box(-180, -90, 180, 90))
+elif how != "country":
     have = {props(f).get("ISO3166-2") for f in keep}
     missing = [f for f in ne if f["properties"].get("iso_a2") == code and f["properties"].get("iso_3166_2") not in have]
     if missing:
