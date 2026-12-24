@@ -16,5 +16,8 @@ w, s, e, n = c["bbox"]
 print(f"code={c['code']}")
 print(f"name={c['name']}")
 print(f"geofabrik={c['geofabrik']}")
+# OpenStreetMap France spells some paths differently; "mirror" in countries.json covers the rest
+region, _, name = c["geofabrik"].replace("australia-oceania/", "oceania/").rpartition("/")
+print("mirror=" + c.get("mirror", f"{region}/{name.replace('-', '_')}".lstrip("/")))
 print(f"bbox={w} {s} {e} {n}")
 print(f"origin={(w + e) / 2} {(s + n) / 2}")
