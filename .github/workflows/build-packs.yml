@@ -65,6 +65,7 @@ jobs:
       - name: Download map data
         env:
           GEOFABRIK: ${{ steps.c.outputs.geofabrik }}
+          MIRROR: ${{ steps.c.outputs.mirror }}
         run: |
           mkdir -p data work src
           # Geofabrik turns runners away for a while when many runs download at once (curl 7), so
@@ -79,7 +80,7 @@ jobs:
           }
           [ -f data/land-polygons-split-4326.zip ] || get data/land-polygons-split-4326.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
           # Geofabrik publishes an md5 beside each extract and is checked against it. When Geofabrik
-          # refuses a runner, OpenStreetMap France's mirror (same paths, no md5 files) is used instead,
+          # refuses a runner, OpenStreetMap France's mirror (no md5 files) is used instead,
           # over HTTPS, and the whole file must read cleanly with osmium before it is kept.
           extract() {
             for wait in 0 120 300 600 1200 1800 2700 3600; do
@@ -90,7 +91,7 @@ jobs:
               echo "$(cut -d' ' -f1 src/latest.md5)  src/latest.osm.pbf" | md5sum -c - && echo "extract from Geofabrik" && return 0
               rm -f src/latest.osm.pbf src/latest.md5
               curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o src/latest.osm.pbf \
-                "https://download.openstreetmap.fr/extracts/${GEOFABRIK}-latest.osm.pbf" &&
+                "https://download.openstreetmap.fr/extracts/${MIRROR}-latest.osm.pbf" &&
               osmium fileinfo -e src/latest.osm.pbf > /dev/null && md5sum src/latest.osm.pbf > src/latest.md5 &&
               echo "extract from OpenStreetMap France" && return 0
               rm -f src/latest.osm.pbf src/latest.md5

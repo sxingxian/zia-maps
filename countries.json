@@ -884,7 +884,7 @@
     {
       "code": "CD",
       "name": "DR Congo",
-      "geofabrik": "africa/congo-democratic-republic",
+      "geofabrik": "africa/congo-democratic-republic", "mirror": "africa/congo_kinshasa",
       "bbox": [
         12.1,
         -13.6,
@@ -2017,7 +2017,7 @@
     {
       "code": "PF",
       "name": "French Polynesia",
-      "geofabrik": "australia-oceania/polynesie-francaise",
+      "geofabrik": "australia-oceania/polynesie-francaise", "mirror": "oceania/polynesie",
       "bbox": [
         -151.6,
         -21.0,
