@@ -22,6 +22,10 @@ from geo import ROADS, Proj
 MARGIN = 1500  # metres read past each region's edge, so buildings on the edge are whole
 TOP = 256_000
 ISLAND_LIMIT = 4_000_000  # features per island job; each square is read whole, but filtered hard
+# A job may run for 340 minutes. Nearly empty land still takes its time: in Canada, whose jobs ran out of it,
+# up to 15 minutes for the area tiles of a 256 km square and 3 for its island tiles.
+SQUARES = 12
+ISLAND_SQUARES = 60
 
 
 class Count(osmium.SimpleHandler):
@@ -90,11 +94,13 @@ def main():
         lw, ls = p.inv(x0 - MARGIN, y0 - MARGIN)
         le, ln = p.inv(x0 + size + MARGIN, y0 + size + MARGIN)
         r = {"region": f"{x0} {y0} {x0 + size} {y0 + size}", "bbox": " ".join(f"{v:.5f}" for v in (lw, ls, le, ln))}
-        job = next((j for j in jobs if j["weight"] + w <= a.limit), None)
+        squares = (size / TOP) ** 2
+        job = next((j for j in jobs if j["weight"] + w <= a.limit and j["squares"] + squares <= SQUARES), None)
         if job is None:
-            job = {"id": f"j{len(jobs):03d}", "lods": "area,street", "weight": 0, "regions": []}
+            job = {"id": f"j{len(jobs):03d}", "lods": "area,street", "weight": 0, "squares": 0, "regions": []}
             jobs.append(job)
         job["weight"] += w
+        job["squares"] += squares
         job["regions"].append(r)
     k = TOP // a.unit
     tops = Counter()
@@ -106,7 +112,7 @@ def main():
         lw, ls = p.inv(x0 - MARGIN, y0 - MARGIN)
         le, ln = p.inv(x0 + TOP + MARGIN, y0 + TOP + MARGIN)
         r = {"region": f"{x0} {y0} {x0 + TOP} {y0 + TOP}", "bbox": " ".join(f"{v:.5f}" for v in (lw, ls, le, ln))}
-        job = next((j for j in island if j["weight"] + w <= ISLAND_LIMIT), None)
+        job = next((j for j in island if j["weight"] + w <= ISLAND_LIMIT and len(j["regions"]) < ISLAND_SQUARES), None)
         if job is None:
             job = {"id": f"island{len(island):02d}", "lods": "island", "weight": 0, "regions": []}
             island.append(job)
