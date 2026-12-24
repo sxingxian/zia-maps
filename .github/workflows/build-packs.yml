@@ -24,6 +24,7 @@ jobs:
       code: ${{ steps.c.outputs.code }}
       name: ${{ steps.c.outputs.name }}
       origin: ${{ steps.c.outputs.origin }}
+      true_origin: ${{ steps.c.outputs.true_origin }}
       month: ${{ steps.month.outputs.key }}
       tag: ${{ steps.draft.outputs.tag }}
       version: ${{ steps.draft.outputs.version }}
@@ -61,7 +62,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: src
-          key: src-${{ steps.c.outputs.geofabrik }}-${{ steps.month.outputs.key }}
+          key: src-${{ steps.c.outputs.key }}-${{ steps.month.outputs.key }}
       - name: Download map data
         env:
           GEOFABRIK: ${{ steps.c.outputs.geofabrik }}
@@ -82,25 +83,32 @@ jobs:
           # Geofabrik publishes an md5 beside each extract and is checked against it. When Geofabrik
           # refuses a runner, OpenStreetMap France's mirror (no md5 files) is used instead,
           # over HTTPS, and the whole file must read cleanly with osmium before it is kept.
-          extract() {
+          extract() { # number, Geofabrik path or "-", mirror path
             for wait in 0 120 300 600 1200 1800 2700 3600; do
               sleep $wait
-              g=https://download.geofabrik.de/${GEOFABRIK}-latest.osm.pbf
-              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o src/latest.md5 "$g.md5" &&
-              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o src/latest.osm.pbf "$g" &&
-              echo "$(cut -d' ' -f1 src/latest.md5)  src/latest.osm.pbf" | md5sum -c - && echo "extract from Geofabrik" && return 0
-              rm -f src/latest.osm.pbf src/latest.md5
-              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o src/latest.osm.pbf \
-                "https://download.openstreetmap.fr/extracts/${MIRROR}-latest.osm.pbf" &&
-              osmium fileinfo -e src/latest.osm.pbf > /dev/null && md5sum src/latest.osm.pbf > src/latest.md5 &&
-              echo "extract from OpenStreetMap France" && return 0
-              rm -f src/latest.osm.pbf src/latest.md5
+              g=https://download.geofabrik.de/$2-latest.osm.pbf
+              [ "$2" != - ] &&
+              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o "src/$1.md5" "$g.md5" &&
+              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o "src/$1.osm.pbf" "$g" &&
+              echo "$(cut -d' ' -f1 "src/$1.md5")  src/$1.osm.pbf" | md5sum -c - && echo "$2 from Geofabrik" && return 0
+              rm -f "src/$1.osm.pbf" "src/$1.md5"
+              m=https://download.openstreetmap.fr/extracts/$3-latest.osm.pbf
+              curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o "src/$1.osm.pbf" "$m" &&
+              osmium fileinfo -e "src/$1.osm.pbf" > /dev/null && md5sum "src/$1.osm.pbf" > "src/$1.md5" &&
+              echo "$3 from OpenStreetMap France" && return 0
+              rm -f "src/$1.osm.pbf" "src/$1.md5"
+              if [ "$2" = - ] && [ "$(curl -sIL -o /dev/null -w '%{http_code}' "$m")" = 404 ]; then
+                echo "::error::no such extract: $3"; return 1  # waiting will not make it appear
+              fi
             done
             return 1
           }
-          [ -f src/latest.osm.pbf ] || extract
-          echo "$(cut -d' ' -f1 src/latest.md5)  src/latest.osm.pbf" | md5sum -c -
-          cp src/latest.osm.pbf work/src.osm.pbf
+          read -ra from <<< "$GEOFABRIK"; read -ra other <<< "$MIRROR"
+          for i in "${!from[@]}"; do
+            [ -f "src/$i.osm.pbf" ] || extract "$i" "${from[$i]}" "${other[$i]}"
+            echo "$(cut -d' ' -f1 "src/$i.md5")  src/$i.osm.pbf" | md5sum -c -
+          done
+          if [ ${#from[@]} = 1 ]; then cp src/0.osm.pbf work/src.osm.pbf; else osmium merge src/*.osm.pbf -o work/src.osm.pbf; fi
       - name: Cut out the country
         env:
           CODE: ${{ steps.c.outputs.code }}
@@ -114,6 +122,19 @@ jobs:
           python pipeline/boundary.py work/rel.geojson --code "$CODE" --fallback work/ne1.geojson -o work/boundary.geojson
           osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf
           rm work/src.osm.pbf work/rel.osm.pbf
+      - name: Turn a country on the date line
+        if: steps.c.outputs.dateline
+        run: |
+          for side in "west -180 -120" "east 120 180"; do
+            read name w e <<< "$side"
+            read s n < <(python -c "import json; from shapely.geometry import shape
+          b = shape(json.load(open('work/boundary.geojson'))['features'][0]['geometry']).bounds
+          print(max(b[1]-1, -90), min(b[3]+1, 90))")
+            ogr2ogr -f GeoJSON -spat $w $s $e $n work/land-$name.geojson \
+              /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
+          done
+          python pipeline/dateline.py work
+          rm work/land-*.geojson
       - name: Plan regions
         id: regions
         env:
@@ -126,8 +147,10 @@ jobs:
           b = shapely.union_all([shape(f['geometry']) for f in json.load(open('work/boundary.geojson'))['features']]).bounds
           print(max(b[0]-1, -180), max(b[1]-1, -90), min(b[2]+1, 180), min(b[3]+1, 90))")
           mkdir -p work/land/land-polygons-split-4326
-          ogr2ogr -f "ESRI Shapefile" -spat $w $s $e $n work/land/land-polygons-split-4326/land_polygons.shp \
-            /vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
+          from=/vsizip/data/land-polygons-split-4326.zip/land-polygons-split-4326/land_polygons.shp
+          [ -f work/land.geojson ] && from=work/land.geojson  # already turned, see above
+          ogr2ogr -f "ESRI Shapefile" -nln land_polygons -nlt PROMOTE_TO_MULTI -spat $w $s $e $n work/land/land-polygons-split-4326/land_polygons.shp \
+            "$from"
           (cd work/land && zip -qr ../land.zip land-polygons-split-4326) && rm -r work/land
           (cd work && sha256sum country.osm.pbf boundary.geojson land.zip > country.sha256)
           ls -la work/land.zip work/country.osm.pbf
@@ -275,7 +298,7 @@ jobs:
           ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }}
           NAME: ${{ needs.prepare.outputs.name }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          ORIGIN: ${{ needs.prepare.outputs.origin }}
+          ORIGIN: ${{ needs.prepare.outputs.true_origin }}
         run: |
           cd pipeline
           python package.py $(sed 's|^|../|' ../work/dirs.txt) --code "$CODE" --name "$NAME" --version "$VERSION" --origin $ORIGIN -o ../release
