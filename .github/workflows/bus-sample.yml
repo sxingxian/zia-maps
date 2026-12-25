@@ -3,7 +3,7 @@
 name: Bus sample
 on:
   pull_request:
-    paths: [bus/sample.sh, bus/feeds.json, .github/workflows/bus-sample.yml]
+    paths: [bus/fetch.sh, bus/feeds.json, .github/workflows/bus-sample.yml]
 permissions:
   contents: read
 concurrency: bus-sample
@@ -16,7 +16,7 @@ jobs:
       contents: write # the test release
     steps:
       - uses: actions/checkout@v4
-      - run: bus/sample.sh MY sample
+      - run: bus/fetch.sh MY sample live | tee log.txt; mv log.txt sample/
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
