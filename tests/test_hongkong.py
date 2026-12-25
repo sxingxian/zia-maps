@@ -11,9 +11,9 @@ M = 1 / 111320  # a metre north, in degrees
 def answers(url):
     kmb = lambda i, name, y, x=0.0: {"stop": i, "name_en": name, "lat": str(22.3 + y * M), "long": str(114.17 + x * M)}
     row = lambda way, seq, stop: {"route": "102", "bound": way, "service_type": "1", "seq": str(seq), "stop": stop}
-    ctb = {"000001": (5, 0), "000002": (405, 0), "000003": (400, 15)}
+    ctb = {"000001": (5, 0), "000002": (470, 0), "000003": (400, 15)}
     fixed = {
-        f"{KMB}/stop": {"data": [kmb("A" * 16, "MTR STATION (WT916)", 0), kmb("B" * 16, "PARK ROAD", 400), kmb("D" * 16, "NOBODY STOPS HERE", 900)]},
+        f"{KMB}/stop": {"data": [kmb("A" * 16, "MTR STATION", 0), kmb("B" * 16, "PARK ROAD", 400), kmb("D" * 16, "NOBODY STOPS HERE", 900)]},
         f"{KMB}/route-stop": {"data": [row("O", 2, "B" * 16), row("O", 1, "A" * 16)]},
         f"{CTB}/route/ctb": {"data": [{"route": "102"}]},
         f"{CTB}/route-stop/CTB/102/outbound": {"data": [{"seq": 1, "stop": "000001"}, {"seq": 2, "stop": "000002"}]},
@@ -34,7 +34,7 @@ class HongKong(unittest.TestCase):
         self.assertIn("K" + "B" * 16 + "+C000002", ids)
         self.assertIn("C000003", ids)  # buses go the other way there
         self.assertFalse(any("D" * 16 in i for i in ids))  # no line stops there
-        self.assertEqual([s[1:] for s in t["stops"] if "A" * 16 in s[0]], [["MTR Station", 11417000, 2230000, "WT916"]])
+        self.assertEqual([s[1:] for s in t["stops"] if "A" * 16 in s[0]], [["MTR Station", 11417000, 2230000, ""]])
 
     def test_lines_have_the_names_the_server_uses(self):
         t = build(*fetch(answers))
@@ -45,7 +45,10 @@ class HongKong(unittest.TestCase):
 
     def test_names(self):
         self.assertEqual(nice("ST. PAUL'S  COLLEGE (A1)"), "St. Paul's College (A1)")
-        self.assertEqual(nice("Mui Wo Ferry Pier"), "Mui Wo Ferry Pier")
+        self.assertEqual(nice("HKUGA College"), "HKUGA College")
+        self.assertEqual(nice("TUEN MUN STATION(V City)"), "Tuen Mun Station (V City)")
+        self.assertEqual(nice("AIRPORT (GTC)"), "Airport (GTC)")
+        self.assertEqual(nice("SHEK LEI (TAI LOONG STREET) BUS TERMINUS"), "Shek Lei (Tai Loong Street) Bus Terminus")
 
 
 if __name__ == "__main__":

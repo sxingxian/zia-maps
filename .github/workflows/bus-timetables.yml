@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: "20 19 * * *" # 03:20 in Malaysia
   workflow_dispatch:
+    inputs:
+      code:
+        description: Only this country, and a new release at once
+        type: choice
+        options: ['', MY, HK]
 permissions:
   contents: read
 jobs:
@@ -12,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false # one country must not stop another
       matrix:
-        code: [MY, HK]
+        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK"]') }}
     concurrency: bus-timetables-${{ matrix.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -21,6 +26,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CODE: ${{ matrix.code }}
+      NOW: ${{ inputs.code }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -28,6 +28,7 @@ CTB = "https://rt.data.gov.hk/v2/transport/citybus"
 NLB = "https://rt.data.gov.hk/v2/transport/nlb"
 BOX = [113.8, 22.1, 114.5, 22.6]
 SAME = 25  # metres between the signs of two companies at one stop
+SHARED = 120  # and on a line that both of them run, where the lists of stops tell more than the distance
 AT_ONCE = 6
 MOST = 32 * 1024 * 1024
 AS_IS = {"MTR", "HK", "HKU", "HKUST", "CUHK", "YMCA", "YWCA", "HSBC", "HZMB", "II", "III", "IV", "TVB", "KMB", "BBI", "PTI", "ICC", "IFC"}
@@ -49,20 +50,17 @@ def get(url):
 
 def nice(name):
     """KMB shouts: "SHAU KEI WAN BUS TERMINUS" -> "Shau Kei Wan Bus Terminus"."""
-    name = " ".join(name.split())
-    if name != name.upper():
-        return name
     word = lambda m: m[0] if m[0] in AS_IS else m[0][0] + m[0][1:].lower()
-    return re.sub(r"[A-Z][A-Z'’]*", word, name)
+    part = lambda m: m[0] if m[0] != m[0].upper() or re.fullmatch(r"\(\w{1,4}", m[0]) else re.sub(r"[A-Z][A-Z'’]*", word, m[0])
+    return re.sub(r"\(?[^()]+", part, " ".join(re.sub(r"(?<=\w)\(", " (", name).split()))  # what is in brackets on its own: "(GTC)" stays
 
 
 def fetch(get=get):
-    """-> stops {id: (name, lon, lat, sign)}, lines [(no, key, [stop ids])]. The key is what the server calls a line."""
+    """-> stops {id: (name, lon, lat)}, lines [(no, key, [stop ids])]. The key is what the server calls a line."""
     stops, lines = {}, []
     # KMB: everything in two answers
     for s in get(f"{KMB}/stop")["data"]:
-        name, sign = re.fullmatch(r"(.*?)\s*(?:\(([A-Z]{2}\d{3,4})\))?", s["name_en"].strip()).groups()
-        stops["K" + s["stop"]] = (nice(name), float(s["long"]), float(s["lat"]), sign or "")
+        stops["K" + s["stop"]] = (nice(s["name_en"]), float(s["long"]), float(s["lat"]))
     ways = defaultdict(list)
     for r in get(f"{KMB}/route-stop")["data"]:
         ways[r["route"], r["bound"], int(r["service_type"])].append((int(r["seq"]), "K" + r["stop"]))
@@ -78,13 +76,13 @@ def fetch(get=get):
         for i, a in zip(ids, many.map(lambda i: get(f"{CTB}/stop/{i[1:]}"), ids)):
             s = a["data"]
             if s:
-                stops[i] = (nice(s["name_en"].split(",")[0]), float(s["long"]), float(s["lat"]), "")
+                stops[i] = (nice(s["name_en"].split(",")[0]), float(s["long"]), float(s["lat"]))
         # New Lantao Bus: its answers about a stop do not name the direction, only where the bus goes
         routes = get(f"{NLB}/route.php?action=list")["routes"]
         for r, a in zip(routes, many.map(lambda r: get(f"{NLB}/stop.php?action=list&routeId={r['routeId']}"), routes)):
             at = a.get("stops") or []
             for s in at:
-                stops["N" + str(s["stopId"])] = (nice(s["stopName_e"]), float(s["longitude"]), float(s["latitude"]), "")
+                stops["N" + str(s["stopId"])] = (nice(s["stopName_e"]), float(s["longitude"]), float(s["latitude"]))
             lines.append((r["routeNo"], f"N{r['routeNo']}:{r['routeId']}", ["N" + str(s["stopId"]) for s in at]))
     return stops, lines
 
@@ -106,6 +104,22 @@ def headings(stops, lines):
     return {s: (x / n, y / n) for s, (x, y) in {**arriving, **leaving}.items() if (n := math.hypot(x, y)) > 0.01}
 
 
+def shared(stops, lines):
+    """The signs of Citybus and KMB along the lines they run together, such as 102 through the harbour tunnel."""
+    kmb = defaultdict(list)
+    for no, key, at in lines:
+        if key[0] == "K":
+            kmb[no].append(at)
+    pairs = {}
+    for no, key, at in lines:
+        for other in kmb[no] if key[0] == "C" else ():
+            near = [min((metres(stops[s], stops[t]), s, t) for t in other) for s in at]
+            near = [p for p in near if p[0] <= SHARED]
+            if len(near) >= 0.7 * min(len(at), len(other)):  # otherwise only the number is the same
+                pairs.update({(s, t): far for far, s, t in near})
+    return pairs
+
+
 def together(stops, lines):
     """Which stop each sign belongs to: {id: id of the stop it joins}."""
     way = headings(stops, lines)
@@ -113,15 +127,15 @@ def together(stops, lines):
     cell = lambda s: (int(stops[s][1] * 2000), int(stops[s][2] * 2000))  # some 50 m
     for s in stops:
         grid[cell(s)].append(s)
-    pairs = []
+    fits = lambda s, t: s not in way or t not in way or way[s][0] * way[t][0] + way[s][1] * way[t][1] > 0.5  # within 60 degrees
+    pairs = [(0, far, s, t) for (s, t), far in shared(stops, lines).items() if fits(s, t)]
     for s in stops:
         x, y = cell(s)
         for t in (t for i in (-1, 0, 1) for j in (-1, 0, 1) for t in grid.get((x + i, y + j), ())):
-            if "KCN".index(t[0]) < "KCN".index(s[0]) and (far := metres(stops[s], stops[t])) <= SAME:
-                if s not in way or t not in way or way[s][0] * way[t][0] + way[s][1] * way[t][1] > 0.5:  # within 60 degrees
-                    pairs.append((far, s, t))
+            if "KCN".index(t[0]) < "KCN".index(s[0]) and (far := metres(stops[s], stops[t])) <= SAME and fits(s, t):
+                pairs.append((1, far, s, t))
     root, has = {}, defaultdict(set)
-    for _, s, t in sorted(pairs):  # the nearest first; one sign of each company at a stop
+    for *_, s, t in sorted(pairs):  # shared lines first, then the nearest; one sign of each company at a stop
         t = root.get(t, t)
         if s in root or s in has or s[0] in has[t] or t[0] == s[0]:
             continue
@@ -141,7 +155,7 @@ def build(stops, lines, box=BOX):
         ids[root.get(s, s)].append(s)
     order = sorted(ids)
     number = {s: i for i, r in enumerate(order) for s in ids[r]}
-    out = [["+".join(sorted(ids[r], key=lambda s: ("KCN".index(s[0]), s))), stops[r][0], round(stops[r][1] * 1e5), round(stops[r][2] * 1e5), stops[r][3]] for r in order]
+    out = [["+".join(sorted(ids[r], key=lambda s: ("KCN".index(s[0]), s))), stops[r][0], round(stops[r][1] * 1e5), round(stops[r][2] * 1e5), ""] for r in order]
     lon, lat = [s[2] for s in out], [s[3] for s in out]
     return {
         "format": 1, "zone": "Asia/Hong_Kong", "until": 20991231, "days": [], "stops": out,
