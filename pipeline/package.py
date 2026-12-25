@@ -27,6 +27,9 @@ from collections import defaultdict
 from geo import LODS
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
+# The Singapore Open Data Licence asks for this notice: which data, the day it was fetched, and a link
+DETAIL = {"SG": "Contains information from LTA Lane Marking, LTA Kerb Line and HDB Property Information accessed on {day} from data.gov.sg, "
+                "which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)"}
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 TOP = 256  # tiles across the biggest block
 TARGET_BYTES = 8_000_000  # a neighbourhood: quick on mobile data, so zooming in to a new place waits seconds
@@ -128,7 +131,7 @@ def main():
         "origin_lonlat": origin,
         "projection": "WGS84 Mercator, true scale at the origin's latitude, origin at (0, 0); see README",
         "units": "metres, x east, y north (glTF: y up, z south)",
-        "attribution": ATTRIBUTION,
+        "attribution": ATTRIBUTION + (". " + DETAIL[a.code].format(day=datetime.date.today()) if a.code in DETAIL else ""),
         "bytes": sum(x["bytes"] for x in archives),
         "packs": packs,
         "archives": archives,

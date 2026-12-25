@@ -29,6 +29,12 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
    | area   | 2 km   | every building over 60 m², roads down to residential |
    | street | 500 m  | everything, plus tree positions; only where there are 25+ buildings in the tile |
 
+   A country with `"detail": true` in `countries.json` (Singapore) gets its street level from
+   `pipeline/detail.py` instead: painted road lines, kerbs, pavements, courts, pools, covered walkways,
+   and housing blocks with their true floors, corridors and block numbers. `pipeline/fetch_detail.sh`
+   fetches the open data for it. What no open data has (most wall colours, lawns inside estates, where most
+   trees stand) is filled in; the head of `detail.py` lists it.
+
    The world view is the shared globe in the app, not part of a country pack.
 
    Buildings (`pipeline/buildings.py`):
@@ -116,6 +122,11 @@ pip install -r requirements.txt && npm ci && tests/run.sh
 Map data © OpenStreetMap contributors, available under the
 [Open Database License](https://www.openstreetmap.org/copyright). The app must show this
 credit wherever the map is shown.
+
+Singapore's street level also contains information from LTA Lane Marking, LTA Kerb Line and HDB Property
+Information, accessed on the day of each build from [data.gov.sg](https://data.gov.sg), which is made available under
+the terms of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence). The manifest's
+`attribution` holds the notice, and the app must show it with that map.
 
 ## Known limits
 

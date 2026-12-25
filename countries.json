@@ -5,17 +5,18 @@
       "code": "SG",
       "name": "Singapore",
       "geofabrik": "asia/malaysia-singapore-brunei",
+      "mirror": "asia/singapore",
       "bbox": [
         103.59,
         1.15,
         104.1,
         1.48
-      ]
-    },
+      ], "detail": true},
     {
       "code": "MY",
       "name": "Malaysia",
       "geofabrik": "asia/malaysia-singapore-brunei",
+      "mirror": "asia/malaysia",
       "bbox": [
         99.6,
         0.85,
@@ -38,6 +39,7 @@
       "code": "BN",
       "name": "Brunei",
       "geofabrik": "asia/malaysia-singapore-brunei",
+      "mirror": "asia/brunei",
       "bbox": [
         114.0,
         4.0,

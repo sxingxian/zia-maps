@@ -18,7 +18,8 @@ print(f"name={c['name']}")
 # A US state is built with a strip of its neighbours ("near"), from their extracts too
 sources = [c["geofabrik"], *c.get("near", [])]
 print("geofabrik=" + " ".join(s or "-" for s in sources))  # "-": only the mirror has it
-print("key=" + (sources[0] or c["mirror"] if len(sources) == 1 else c["code"]))
+# Countries that share one extract share its cached copy, unless the mirror holds a different file for each
+print("key=" + (sources[0] if len(sources) == 1 and not c.get("mirror") else c["code"]))
 
 
 def mirror(path):  # OpenStreetMap France spells some paths differently; "mirror" in countries.json covers the rest
@@ -27,6 +28,7 @@ def mirror(path):  # OpenStreetMap France spells some paths differently; "mirror
 
 
 print("mirror=" + " ".join([c.get("mirror") or mirror(sources[0]), *map(mirror, sources[1:])]))
+print(f"detail={'yes' if c.get('detail') else ''}")  # street tiles by detail.py
 print(f"bbox={w} {s} {e} {n}")
 # East of 180: the country crosses the date line, and is built turned half way round (dateline.py)
 lon, lat = (w + e) / 2, (s + n) / 2

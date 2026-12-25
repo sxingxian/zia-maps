@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--pbf", required=True)
     ap.add_argument("--boundary", required=True)
     ap.add_argument("--land", required=True)
+    ap.add_argument("--detail", help="folder of fetch_detail.sh: build the street level with detail.py")
     ap.add_argument("-o", "--out", required=True)
     a = ap.parse_args()
     job = json.loads(a.job)
@@ -50,7 +51,10 @@ def main():
         run(sys.executable, f"{HERE}/extract.py", clip, "--bbox", w, s, e, nn, "--origin", *a.origin,
             "--boundary", a.boundary, "--land", land, "-o", feats, *extra)
         out = os.path.join(a.out, str(n))
-        run(sys.executable, f"{HERE}/build.py", feats, "-o", out, "--lods", job["lods"], quiet=True)
+        lods = [l for l in job["lods"].split(",") if not (a.detail and l == "street")]
+        run(sys.executable, f"{HERE}/build.py", feats, "-o", out, "--lods", ",".join(lods), quiet=True)
+        if a.detail and "street" in job["lods"]:
+            run(sys.executable, f"{HERE}/detail.py", clip, "--features", feats, "--data", a.detail, "-o", out)
         for lod in job["lods"].split(","):
             print(json.load(open(f"{out}/{lod}.json"))["tiles"].__len__(), lod, "tiles", flush=True)
         run("node", f"{HERE}/compress.mjs", out)
