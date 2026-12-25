@@ -1,0 +1,25 @@
+# Puts the timetables and live feeds of a country, as they are, on the test release "bus-trial".
+# Only for working on bus/: open data, nothing of the app or its users.
+name: Bus sample
+on:
+  pull_request:
+    paths: [bus/sample.sh, bus/feeds.json, .github/workflows/bus-sample.yml]
+permissions:
+  contents: read
+concurrency: bus-sample
+jobs:
+  sample:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the test release
+    steps:
+      - uses: actions/checkout@v4
+      - run: bus/sample.sh MY sample
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view bus-trial >/dev/null 2>&1 || gh release create bus-trial --prerelease --latest=false \
+            --title "Bus test files" --notes "Test files for the bus timetables, not used by the app. Data: data.gov.my (CC BY 4.0)."
+          gh release upload bus-trial sample/* --clobber
