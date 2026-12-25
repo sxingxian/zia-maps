@@ -23,5 +23,8 @@
   },
   "HK": {
     "attribution": "KMB, Long Win Bus, Citybus and New Lantao Bus via DATA.GOV.HK"
+  },
+  "GB": {
+    "attribution": "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019"
   }
 }

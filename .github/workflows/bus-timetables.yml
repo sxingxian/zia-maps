@@ -9,7 +9,7 @@ on:
       code:
         description: Only this country, and a new release at once
         type: choice
-        options: ['', MY, HK]
+        options: ['', MY, HK, GB]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false # one country must not stop another
       matrix:
-        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK"]') }}
+        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK", "GB"]') }}
     concurrency: bus-timetables-${{ matrix.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - if: matrix.code != 'HK'
+      - if: matrix.code == 'MY'
         run: bus/fetch.sh "$CODE" zips
       - name: The release before, for timetables that fail this week
         run: |
@@ -41,7 +41,11 @@ jobs:
           if [ -n "$tag" ]; then gh release download "$tag" --dir prev --pattern '*.json'; fi
       - id: build
         run: |
-          if [ "$CODE" = HK ]; then python3 bus/hongkong.py prev out; else python3 bus/publish.py "$CODE" zips prev out; fi | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$CODE" in
+            HK) python3 bus/hongkong.py prev out ;;
+            GB) python3 bus/london.py prev out ;;
+            *) python3 bus/publish.py "$CODE" zips prev out ;;
+          esac | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # stops when the first part of a pipe fails
       - name: Publish
         if: steps.build.outputs.due == 'true'
