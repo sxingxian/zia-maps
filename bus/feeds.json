@@ -20,5 +20,8 @@
       "mybas-johor": "mybas-johor",
       "mybas-kuching": "mybas-kuching"
     }
+  },
+  "HK": {
+    "attribution": "KMB, Long Win Bus, Citybus and New Lantao Bus via DATA.GOV.HK"
   }
 }

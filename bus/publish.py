@@ -28,7 +28,7 @@ def day(n):
 
 def due(index, before, today):
     """Is it time for a new release?"""
-    if not before or (day(today) - day(before["made"])).days >= 7:
+    if os.environ.get("NOW") or not before or (day(today) - day(before["made"])).days >= 7:
         return True
     old = {a["name"]: a["until"] for a in before["areas"]}
     return any(a["name"] not in old or ((day(old[a["name"]]) - day(today)).days <= 2 and a["until"] > old[a["name"]]) for a in index["areas"])

@@ -84,6 +84,8 @@ timetable is about to end. `bus/feeds.json` lists the services of each country, 
 format, and a timetable that fails is replaced by the one of the release before. Malaysia's data comes from data.gov.my
 (CC BY 4.0), which takes 4 calls a minute.
 
+Hong Kong publishes no timetable: `bus/hongkong.py` collects its stops and lines, and the app asks for the times.
+
 To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
 
 ## One-time setup: signing key
