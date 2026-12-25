@@ -28,7 +28,7 @@ from shapely.ops import substring
 import bridges
 import build
 import landmarks
-from buildings import FLAT_ROOF, PALETTE, add_building, hex_rgb, seed, standing
+from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Proj, building_style, colour,
                  min_height, parse_height, roof, windowless)
@@ -260,31 +260,6 @@ def dashes(line, on, off):
         s = substring(line, at, min(at + on, line.length))
         if s.geom_type == "LineString" and s.length > .2:
             yield s
-
-
-def add_canopy(bufs, b, p):
-    """A roof on posts: a shelter, a covered court, a petrol station."""
-    p = shapely.orient_polygons(p)
-    col = hex_rgb(b["rc"] or b["c"]) if b["rc"] or b["c"] else (.62, .63, .62)
-    low, top = b["h"] - .45, b["h"]
-    prism(bufs["wall_plain"], p, low, top, col, under=True)
-    edge = p.buffer(-min(.5, math.sqrt(p.area) / 6))
-    for ring in [q.exterior for q in as_polys(edge)]:
-        n = max(4, round(ring.length / 8))
-        for k in range(min(n, 40)):
-            at = ring.interpolate(k / n, normalized=True)
-            bufs["wall_plain"].add_walls(shapely.orient_polygons(at.buffer(.18, quad_segs=1)), b["z0"], low, STEEL_POST)
-
-
-STEEL_POST = (.7, .71, .71)
-
-
-def prism(buf, p, z0, z1, col, top=None, under=False):
-    p = shapely.orient_polygons(p)
-    buf.add_walls(p, z0, z1, col)
-    buf.add_poly(p, z1, top or col)
-    if under:
-        buf.add_poly(p, z0, col, down=True)
 
 
 def flat(buf, g, z, col=(1, 1, 1)):
@@ -608,11 +583,8 @@ class Country:
                 add_block(bufs, rec, p, self.glyphs)
             elif rec["s"] == "carpark":
                 add_carpark(bufs, rec, p)
-            elif rec["bare"] == "open" and rec["h"] - rec["z0"] > 2:
-                add_canopy(bufs, rec, p)
             else:
-                own = {**bufs, "wall_office": bufs["wall_plain"]} if rec["bare"] else bufs
-                add_building(own, {**rec, "s": "office"} if rec["bare"] else rec if rec["s"] in PALETTE else {**rec, "s": "office"}, p, "street")
+                add_building(bufs, rec, p, "street")
 
         for kind, middle, shape_ in self.special:
             if tb.covers(middle):

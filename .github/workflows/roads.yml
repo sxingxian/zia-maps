@@ -6,7 +6,7 @@ on:
     - cron: "0 20 3 * *" # 04:00 Singapore time on the 4th, after the maps
   workflow_dispatch:
   pull_request:
-    paths: [roads/**, .github/workflows/roads.yml]
+    paths: [roads/**, bus/lines.py, .github/workflows/roads.yml]
 permissions:
   contents: read
 jobs:
@@ -46,6 +46,10 @@ jobs:
         run: |
           echo "VERSION=$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           python roads/build.py "$CODE" area.osm.pbf --version "$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" -o out | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The roads of the bus lines # Singapore's bus service gives only the stops
+        if: matrix.code == 'SG'
+        shell: bash
+        run: python bus/lines.py area.osm.pbf -o lines | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publish
         if: github.event_name != 'pull_request'
         env:
@@ -54,6 +58,10 @@ jobs:
           code=${CODE,,}
           gh release create "roads-$code-$VERSION" out/* --latest=false --title "Roads $CODE $VERSION" \
             --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
+          if [ -d lines ]; then
+            gh release create "bus-$code-$VERSION" lines/* --latest=false --title "Roads of the bus lines $CODE $VERSION" \
+              --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
+          fi
           # Phones may still be fetching the one before: keep two.
           gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
             --jq "[.[] | select(.tagName | startswith(\"roads-$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |

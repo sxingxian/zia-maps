@@ -65,10 +65,12 @@ def _sides(rect):
 
 def add_building(bufs, b, p, detail):
     """b: building record (h, z0, s, c, rc, r, rh). p: oriented footprint. detail: 'street', 'area' or 'island'."""
+    if b.get("bare") == "open" and detail == "street" and b["h"] - b["z0"] > 2:
+        return add_canopy(bufs, b, p)
     rnd = seed(p)
-    style = b["s"] if b["s"] in PALETTE else "office"
+    style = b["s"] if b["s"] in PALETTE and not b.get("bare") else "office"
     wall_col = hex_rgb(b["c"]) if b.get("c") else rnd.choice(PALETTE[style])
-    walls = bufs[f"wall_{style}"]
+    walls = bufs["wall_plain" if b.get("bare") else f"wall_{style}"]
     h, z0 = b["h"], b["z0"]
     kind = roof_kind(b, p) if detail != "island" else "flat"
     if kind != "flat":
@@ -227,3 +229,28 @@ def _parapet_and_plant(bufs, b, p, h, wall_col, roof_col, rnd):
         bufs["plant"].add_walls(box, h, h + sh, PLANT)
         bufs["plant"].add_poly(box, h + sh, PLANT)
         placed += 1
+
+
+def add_canopy(bufs, b, p):
+    """A roof on posts: a shelter, a covered court, a petrol station."""
+    p = shapely.orient_polygons(p)
+    col = hex_rgb(b["rc"] or b["c"]) if b["rc"] or b["c"] else (.62, .63, .62)
+    low, top = b["h"] - .45, b["h"]
+    prism(bufs["wall_plain"], p, low, top, col, under=True)
+    edge = p.buffer(-min(.5, math.sqrt(p.area) / 6))
+    for ring in [q.exterior for q in getattr(edge, "geoms", [edge]) if not q.is_empty]:
+        n = max(4, round(ring.length / 8))
+        for k in range(min(n, 40)):
+            at = ring.interpolate(k / n, normalized=True)
+            bufs["wall_plain"].add_walls(shapely.orient_polygons(at.buffer(.18, quad_segs=1)), b["z0"], low, STEEL_POST)
+
+
+STEEL_POST = (.7, .71, .71)
+
+
+def prism(buf, p, z0, z1, col, top=None, under=False):
+    p = shapely.orient_polygons(p)
+    buf.add_walls(p, z0, z1, col)
+    buf.add_poly(p, z1, top or col)
+    if under:
+        buf.add_poly(p, z0, col, down=True)
