@@ -23,8 +23,8 @@ def bar(buf, a, b, r, col, sides=5):
     buf.add_faces([*[a + q for q in ring], *[b + q for q in ring]], [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)], col)
 
 
-def wheel(bufs, footprint, low, high):
-    """A big wheel in the plane of its long footprint."""
+def wheel(bufs, footprint, low, high, far=False):
+    """A big wheel in the plane of its long footprint. `far`: here and below, for the levels seen from afar."""
     q = np.asarray(footprint.minimum_rotated_rectangle.exterior.coords[:4])
     if np.linalg.norm(q[1] - q[0]) < np.linalg.norm(q[2] - q[1]):
         q = np.roll(q, -1, axis=0)
@@ -35,6 +35,16 @@ def wheel(bufs, footprint, low, high):
     n = 56
     at = lambda t, s, k=1: (*(c + d * math.cos(t) * r * k + m * s), z + math.sin(t) * r * k)
     turn = np.arange(n) * 2 * math.pi / n
+    if far:
+        turn = turn[::2]
+        for t, u in zip(turn, np.roll(turn, -1)):
+            bar(buf, at(t, 0), at(u, 0), 1.7, WHITE, 3)
+        for t in turn[::2]:
+            bar(buf, at(t, 0), (*c, z), .4, STEEL, 3)
+        for s in (-1, 1):
+            for e in (-1, 1):
+                bar(buf, (*(c + m * s * 9), z), (*(c + m * s * 24 + d * e * 17), 0), 1.6, WHITE, 3)
+        return
     for t, u in zip(turn, np.roll(turn, -1)):
         for s in (-1.6, 1.6):
             bar(buf, at(t, s), at(u, s), .55, WHITE, 4)
@@ -53,9 +63,9 @@ def wheel(bufs, footprint, low, high):
             bar(buf, (*(c + m * s * 9), z), (*(c + m * s * 24 + d * e * 17), 0), 1.35, WHITE, 8)
 
 
-def planted_tower(bufs, c, r, h, crown):
+def planted_tower(bufs, c, r, h, crown, far=False):
     """A tall planted trunk that opens like a tree."""
-    n = 14
+    n = 7 if far else 14
     buf, lit = bufs["wall_plain"], bufs["lamp"]
     turn = np.arange(n) * 2 * math.pi / n
     dirs = np.column_stack((np.cos(turn), np.sin(turn)))
@@ -63,6 +73,12 @@ def planted_tower(bufs, c, r, h, crown):
     for (z0, r0), (z1, r1) in zip(rings, rings[1:]):
         buf.add_faces([*[(*(c + q * r0), z0) for q in dirs], *[(*(c + q * r1), z1) for q in dirs]],
                       [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], STEM)
+    if far:  # the crown as one bowl
+        dim = tuple(k * .7 for k in CROWN)
+        low, high = [(*(c + q * r * .85), h * .6) for q in dirs], [(*(c + q * crown), h) for q in dirs]
+        lit.add_faces([*low, *high], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], CROWN)
+        lit.add_faces([*high, (*c, h * .84)], [(k, (k + 1) % n, n) for k in range(n)], dim)
+        return
     # branches: they leave the trunk, bend outward and meet a rim
     out = [(h * .60, r * .85), (h * .78, r * 1.15), (h * .90, r + (crown - r) * .5), (h, crown)]
     for q0, q in ((dirs[k], (dirs[k] + dirs[(k + 1) % n]) / 2) for k in range(n)):
@@ -77,20 +93,22 @@ def planted_tower(bufs, c, r, h, crown):
     buf.add_poly(shapely.orient_polygons(Point(*c).buffer(r * .95)), h * .74, STEM)
 
 
-def glass_dome(bufs, p, h):
+def glass_dome(bufs, p, h, far=False):
     """A ribbed glass shell over the whole footprint."""
     p = shapely.orient_polygons(p.convex_hull)
-    n = 44
+    n = 24 if far else 44
     ring = np.array([p.exterior.interpolate(k / n, normalized=True).coords[0] for k in range(n)])
     c = np.asarray(p.centroid.coords[0])
-    steps = 8
+    steps = 5 if far else 8
     at = lambda k, s: np.array([*(c + (ring[k % n] - c) * math.cos(s / steps * math.pi / 2) ** .8), h * math.sin(s / steps * math.pi / 2)])
     glass = ribs = bufs["wall_plain"]
     for s in range(steps):
         for k in range(n):
-            shade = .93 + .07 * ((k + s) % 2)
+            shade = .9 + .14 * (k % 2) if far else .93 + .07 * ((k + s) % 2)
             q = [at(k, s), at(k + 1, s), at(k + 1, s + 1), at(k, s + 1)]
             glass.add_faces(q if s < steps - 1 else q[:3], [(0, 1, 2, 3)] if s < steps - 1 else [(0, 1, 2)], tuple(x * shade for x in GLASS))
+    if far:
+        return
     for k in range(0, n, 2):
         for s in range(steps):
             bar(ribs, at(k, s) * (1, 1, 1.012), at(k, s + 1) * (1, 1, 1.012), .5, WHITE, 4)
