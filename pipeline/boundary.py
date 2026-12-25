@@ -14,7 +14,7 @@ countries' land, so it never takes a neighbour's town. The same goes for a whole
 border in the extract (Palestine, Tuvalu).
 
 A US state (US-NY) is grown by about 30 km into the states around it, never into another country: New York's
-map must not stop at the Hudson.
+map must not stop at the Hudson. Where its border can't be assembled, Natural Earth's is used.
 """
 import argparse, json, sys
 
@@ -45,8 +45,11 @@ elif not keep:
             and str(props(f).get("ISO3166-2", "")).startswith(code + "-")]
     how = f"{len(keep)} states"
 ne = json.load(open(a.fallback))["features"] if a.fallback else []
-if code != nation and not keep:
-    sys.exit(f"no outline for {code} in {a.exported}")
+if code != nation and not keep:  # its border runs outside the extracts: Alaska's at sea, Illinois's in Lake Michigan
+    keep = [f for f in ne if f["properties"].get("iso_3166_2") == code]
+    how = "state"
+    if not keep:
+        sys.exit(f"no outline for {code} in {a.exported} or Natural Earth")
 if not keep and not any(f["properties"].get("iso_a2") == code for f in ne):
     found = sorted({(props(f).get("admin_level"), props(f).get("ISO3166-1") or props(f).get("ISO3166-2"),
                      props(f).get("name")) for f in feats}, key=str)[:40]
