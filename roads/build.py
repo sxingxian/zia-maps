@@ -1,0 +1,132 @@
+"""Builds the roads and place names of an area, ready to be a release:
+
+    python roads/build.py SG area.osm.pbf --version 2026.12.25-1 -o out
+
+The roads are tiles of the Valhalla route finder, which runs on the phone (level 0: 4 degrees, 1: 1 degree, 2: a
+quarter). Valhalla opens them gzipped, so they stay that way on the phone. The names are for finding a place without
+asking a server: one file for each quarter degree (names.py).
+
+All files lie end to end in <code>_N.pack, as the map's do (pipeline/package.py): the manifest gives offset, length
+and SHA-256 of each, and the server fetches it with a Range request.
+"""
+import argparse
+import base64
+import datetime
+import gzip
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+import valhalla
+from valhalla.config import get_config
+
+from names import names
+
+BIN = pathlib.Path(valhalla.__file__).parent / "bin"
+PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
+
+
+def tile_file(code, path):
+    """2/000/526/735.gph -> sg_roads_2_526735.gph.gz"""
+    level, *digits = path.with_suffix("").parts
+    return f"{code}_roads_{level}_{int(''.join(digits))}.gph.gz"
+
+
+def build_tiles(pbf, work):
+    config = get_config(tile_extract="", tile_dir=str(work / "tiles"), verbose=False)
+    m = config["mjolnir"]
+    m["admin"] = str(work / "admins.sqlite")  # which side people drive on
+    m["include_bicycle"] = False
+    m["timezone"] = ""
+    (work / "valhalla.json").write_text(json.dumps(config))
+    for tool in ("valhalla_build_admins", "valhalla_build_tiles"):
+        run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
+        if run.returncode:
+            sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
+
+
+def inside(path, box):
+    """Is this tile in the box? An extract has loose ends of roads far outside it."""
+    level, *digits = path.with_suffix("").parts
+    size = (4, 1, .25)[int(level)]
+    row, col = divmod(int("".join(digits)), int(360 / size))
+    w, s, e, n = box
+    x, y = col * size - 180, row * size - 90
+    return x < e and x + size > w and y < n and y + size > s
+
+
+def check(work, area):
+    """Drives across the area once, so that a broken build is never published."""
+    a, b, least, most = area["check"]
+    trip = valhalla.Actor(str(work / "valhalla.json")).route({
+        "locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]
+    km = trip["summary"]["length"]
+    if not least <= km <= most:
+        sys.exit(f"the drive across {area['name']} is {km} km: nothing is published")
+    return km
+
+
+def pack(code, files, out, limit=PACK_BYTES):
+    """files: [(name, bytes)]. Returns the manifest's list of packs and of archives."""
+    packs, archives, f = [], [], None
+    for name, data in files:
+        if f is None or packs[-1]["bytes"] + len(data) > limit:
+            if f:
+                f.close()
+            packs.append({"file": f"{code}_{len(packs) + 1}.pack", "bytes": 0})
+            f = open(out / packs[-1]["file"], "wb")
+        archives.append({"file": name, "pack": packs[-1]["file"], "offset": packs[-1]["bytes"], "bytes": len(data),
+                         "sha256": hashlib.sha256(data).hexdigest()})
+        f.write(data)
+        packs[-1]["bytes"] += len(data)
+    if f:
+        f.close()
+    return packs, archives
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("code")
+    ap.add_argument("pbf")
+    ap.add_argument("--version", required=True)
+    ap.add_argument("-o", "--out", required=True, type=pathlib.Path)
+    ap.add_argument("--work", type=pathlib.Path, default=pathlib.Path("work/roads"))
+    a = ap.parse_args()
+    area = json.loads((pathlib.Path(__file__).parent / "areas.json").read_text())[a.code]
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.work / "tiles").mkdir(parents=True, exist_ok=True)
+    code = a.code.lower()
+
+    build_tiles(a.pbf, a.work)
+    root = a.work / "tiles"
+    for p in root.rglob("*.gph"):
+        if not inside(p.relative_to(root), area["box"]):
+            p.unlink()
+    km = check(a.work, area)
+    zipped = lambda b: gzip.compress(b, 9, mtime=0)  # the same roads give the same file, so phones keep it
+    files = [(tile_file(code, p.relative_to(root)), zipped(p.read_bytes())) for p in sorted(root.rglob("*.gph"))]
+    found = names(a.pbf, area["box"])
+    files += [(f"{code}_names_{cell}.json.gz", zipped(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()))
+              for cell, rows in sorted(found.items())]
+    packs, archives = pack(code, files, a.out)
+    manifest = {
+        "format": 1, "kind": "roads", "country": a.code, "name": area["name"], "version": a.version,
+        "built": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "engine": f"valhalla {valhalla.__version__}", "box": area["box"],
+        "attribution": "© OpenStreetMap contributors (ODbL)",
+        "bytes": sum(x["bytes"] for x in archives), "packs": packs, "archives": archives,
+    }
+    body = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode()
+    (a.out / "manifest.json").write_bytes(body)
+    if key := os.environ.get("ZIA_MAP_SIGNING_KEY"):  # as the map's manifest, see pipeline/package.py
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        sig = load_pem_private_key(key.encode(), password=None).sign(body)
+        (a.out / "manifest.sig").write_text(base64.b64encode(sig).decode())
+    print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places, a drive of {km:.0f} km")
+
+
+if __name__ == "__main__":
+    main()

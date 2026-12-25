@@ -1,0 +1,5 @@
+{
+  "_note": "Areas people download the roads of. box = [west, south, east, north] on quarter degrees, the size of the route finder's small tiles, so every tile inside is whole. check = two places and the shortest and longest the drive between them may be in km: a build that fails it is not published. geofabrik = the extract; mirror = the extracts of OpenStreetMap France that together hold the same land.",
+  "SG": { "name": "Singapore", "geofabrik": "asia/malaysia-singapore-brunei", "mirror": ["asia/malaysia", "asia/singapore"], "box": [103.5, 1.0, 104.25, 1.75],
+    "check": [[103.848, 1.333], [103.742, 1.333], 12, 20] }
+}
