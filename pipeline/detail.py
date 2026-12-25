@@ -1,15 +1,16 @@
 """Street tiles with much more in them, for a country whose government publishes the data. Singapore so far.
 
-usage: python pipeline/detail.py CLIP.osm.pbf --features features.json.gz --data work/detail -o out/ [--jobs N]
+usage: python pipeline/detail.py COUNTRY.osm.pbf --features features.json.gz --data work/detail -o out/ [--jobs N]
 
-CLIP and the features are what extract.py read and wrote; this writes out/tiles/street_*.glb and out/street.json
+The features are what extract.py wrote for the part to build; this writes out/tiles/street_*.glb and out/street.json
 in place of build.py's street level. DATA holds what fetch_detail.sh fetched from data.gov.sg:
   lane.geojsonl  every painted line on the roads (LTA)     kerb.geojsonl  every kerb (LTA)
   hdb.csv        floors and use of every public housing block (HDB)
 
 On top of the plain street level: roads as wide as their lanes, painted lines, kerbs, pavements, zebra crossings,
 car parks, covered walkways, courts, pools, playgrounds and lawns, and housing blocks with their true floors,
-corridors, void decks, roof tanks and block numbers. New material names, all with a colour per vertex unless noted:
+corridors, void decks, roof tanks and block numbers. Flyovers, bridges, ramps and railway viaducts are raised
+(bridges.py), and big wheels, planted towers and glass domes get a shape (landmarks.py). New material names, all with a colour per vertex unless noted:
   pave (no colour), paint (anything flat and coloured), wall_corridor, wall_gable, wall_plain, wall_dark.
 
 Filled in by us, because no open data has it: wall colours nobody mapped, which side of a block the corridor is on,
@@ -24,18 +25,20 @@ from shapely import wkb
 from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import substring
 
+import bridges
 import build
-from buildings import FLAT_ROOF, PALETTE, add_building, hex_rgb, seed
+import landmarks
+from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Proj, building_style, colour,
-                 min_height, parse_height, roof)
+                 min_height, parse_height, roof, windowless)
 from mesh import MeshBuf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = LODS["street"]["tile"]
 MARGIN = 40  # metres read past a tile's edge, so what crosses the edge meets its other half
 MIN_BUILDINGS = 5  # fewer than the plain level asks for: there is more than buildings to show
-MATERIALS = [*build.MATERIALS, "pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "wall_dark"]
+MATERIALS = [*build.MATERIALS, "pave", "paint", "wall_corridor", "wall_gable", "wall_dark", "lamp"]
 FOOT = {"footway", "path", "cycleway", "pedestrian", "steps"}
 FOOT_WIDTH = {"footway": 2.0, "steps": 2.0, "path": 1.6, "cycleway": 2.4, "pedestrian": 5.0}
 WKB = osmium.geom.WKBFactory()
@@ -103,6 +106,8 @@ class Reader(osmium.SimpleHandler):
         super().__init__()
         self.p, self.blocks = proj, blocks
         self.buildings, self.parts, self.roads, self.trees, self.rows, self.zebras = [], [], [], [], [], []
+        self.wheels = []
+        self.rails, self.outlines = [], []  # railways above the ground, and the outlines of bridges
         self.areas = {k: [] for k in ("green", "wood", "water", "pool", "pitch", "play", "park", "estate", "plaza")}
 
     def _geom(self, raw):
@@ -121,6 +126,16 @@ class Reader(osmium.SimpleHandler):
         t = w.tags
         c = t.get("highway")
         row = t.get("natural") == "tree_row"
+        if t.get("railway") in ("rail", "subway", "light_rail", "monorail"):
+            if t.get("tunnel", "no") == "no" and not t.get("layer", "0").startswith("-") and not t.get("level", "0").startswith("-"):
+                try:
+                    g = self._geom(WKB.create_linestring(w))
+                except Exception:
+                    return
+                bridge, layer = t.get("bridge", "no") != "no", t.get("layer", "")
+                self.rails.append({"g": g, "bridge": bridge, "layer": max(1, int(layer) if layer.isdigit() else 1) if bridge else 0,
+                                   "steps": False, "foot": False, "major": False, "rail": True, "w": 4.6})
+            return
         if not row and (c not in ROADS and c != "steps" or t.get("tunnel") in ("yes", "building_passage")
                         or t.get("indoor") == "yes" or t.get("area") == "yes" or t.get("layer", "0").startswith("-")):
             return
@@ -133,12 +148,21 @@ class Reader(osmium.SimpleHandler):
             return
         lanes = t.get("lanes", "")
         width = FOOT_WIDTH[c] if c in FOOT else max(int(lanes) * 3.2 if lanes.isdigit() and int(lanes) < 13 else 0, ROADS[c][0])
-        self.roads.append((g, {"c": c, "w": width, "crossing": t.get("footway") == "crossing",
+        bridge = t.get("bridge", "no") not in ("no", "boardwalk", "low_water_crossing")
+        layer = int(t.get("layer")) if t.get("layer", "").isdigit() else 0
+        self.roads.append((g, {"g": g, "bridge": bridge, "layer": max(1, layer) if bridge else 0, "steps": c == "steps",
+                               "foot": c in FOOT, "major": c in MAJOR, "c": c, "w": width, "crossing": t.get("footway") == "crossing",
                                "roof": c in FOOT and t.get("covered") == "yes" and t.get("bridge") is None and t.get("level") is None}))
 
     def area(self, a):
         t = a.tags
         kind = None
+        if t.get("man_made") == "bridge":
+            try:
+                self.outlines.append(self._geom(WKB.create_multipolygon(a)).buffer(0))
+            except Exception:
+                pass
+            return
         if t.get("building", "no") != "no" or t.get("building:part", "no") != "no":
             kind = "building"
         elif t.get("leisure") == "swimming_pool":
@@ -165,6 +189,8 @@ class Reader(osmium.SimpleHandler):
             return
         if g.is_empty or g.geom_type not in ("Polygon", "MultiPolygon"):
             return
+        if t.get("attraction") == "big_wheel":
+            self.wheels.append(g)
         if kind == "building":
             self._building(t, g)
             return
@@ -177,7 +203,10 @@ class Reader(osmium.SimpleHandler):
         h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
         shape_, rh = roof(t)
         rec = {"h": h, "z0": min_height(t), "s": building_style(t, h), "c": colour(t.get("building:colour")),
-               "rc": colour(t.get("roof:colour")), "r": shape_, "rh": rh}
+               "rc": colour(t.get("roof:colour")), "r": shape_, "rh": rh, "m": t.get("building:material"),
+               # a roof that is round from the ground up: a glasshouse
+               "shell": t.get("roof:shape") in ("round", "dome") and (parse_height({"height": t.get("roof:height", "0")}) or 0) >= h > 15}
+        rec["bare"] = windowless(t)
         whole = t.get("building", "no") != "no"
         known = self.blocks.get(address(t.get("addr:housenumber", ""), t.get("addr:street", ""))) if whole else None
         if known and known["residential"] == "Y" and known["max_floor_lvl"].isdigit():
@@ -211,7 +240,7 @@ def open_data(folder, proj):
 # --- small shapes ---
 
 def strip(buf, line, width, z, col):
-    """A painted line."""
+    """A painted line. `z`: its height, or what gives the height at a point."""
     c = np.asarray(line.coords)[:, :2]
     c = c[np.r_[True, np.linalg.norm(np.diff(c, axis=0), axis=1) > .02]]
     if len(c) < 2:
@@ -222,7 +251,8 @@ def strip(buf, line, width, z, col):
     t /= np.maximum(np.linalg.norm(t, axis=1), 1e-6)[:, None]
     m = np.column_stack((-t[:, 1], t[:, 0])) * width / 2
     k = len(c)
-    buf.add_faces([(*q, z) for q in np.vstack((c + m, c - m))], [(k + i, k + i + 1, i + 1, i) for i in range(k - 1)], col)
+    at = [z(q) for q in c] * 2 if callable(z) else [z] * k * 2
+    buf.add_faces([(*q, h) for q, h in zip(np.vstack((c + m, c - m)), at)], [(k + i, k + i + 1, i + 1, i) for i in range(k - 1)], col)
 
 
 def dashes(line, on, off):
@@ -230,14 +260,6 @@ def dashes(line, on, off):
         s = substring(line, at, min(at + on, line.length))
         if s.geom_type == "LineString" and s.length > .2:
             yield s
-
-
-def prism(buf, p, z0, z1, col, top=None, under=False):
-    p = shapely.orient_polygons(p)
-    buf.add_walls(p, z0, z1, col)
-    buf.add_poly(p, z1, top or col)
-    if under:
-        buf.add_poly(p, z0, col, down=True)
 
 
 def flat(buf, g, z, col=(1, 1, 1)):
@@ -309,6 +331,13 @@ def add_block(bufs, b, p, glyphs):
             name = "wall_corridor" if slab and side[k] * corridor > .9 and ln[k] > 6 else "wall_gable" if end else "wall_hdb"
             (x0, y0), (x1, y1) = pts[k], pts[k + 1]
             bufs[name].add_faces([(x0, y0, 0), (x1, y1, 0), (x1, y1, h), (x0, y0, h)], [(0, 1, 2, 3)], accent if end else wall)
+            if name == "wall_hdb" and ln[k] > 5 and h > 12:  # stacks of balconies, with a fin between two flats
+                bays = max(1, round(ln[k] / 12))
+                along, wide = seg[k] / ln[k], ln[k] / bays
+                for i in range(bays):
+                    standing(bufs["wall_balcony"], pts[k] + along * wide * (i + .5), along, out[k], 3.4, 1.2, 3.6, h - .3, wall)
+                    if i:
+                        standing(bufs["wall_plain"], pts[k] + along * wide * i, along, out[k], .35, .9, 3.6, h + 1.1, wall)
             text = b["no"].upper()
             if end and ln[k] > 6 and all(ch in glyphs for ch in text):
                 wide = sum(glyphs[ch][0] for ch in text)
@@ -413,17 +442,46 @@ class Country:
                 p = build.valid(p.simplify(.3))
                 if p is not None and p.area > 4:
                     found.append((rec, shapely.orient_polygons(p)))
+        found, self.special = landmarks.sort_out(found, r.wheels)
         self.buildings = Layer([(p, rec) for rec, p in build.no_shared_roofs(found)])
         self.middles = shapely.STRtree([p.representative_point() for p, _ in self.buildings.items])
         self.areas = {k: Layer(v) for k, v in r.areas.items()}
         self.land = Layer([(p, None) for p in build.polygons(f["land"])])
-        self.roads = Layer([x for x in r.roads if x[1]["c"] not in FOOT])
-        self.paths = Layer([x for x in r.roads if x[1]["c"] in FOOT])
-        self.marks, self.kerbs = Layer(marks), Layer(kerbs)
+        roads, paths = [w for _, w in r.roads if not w["foot"]], [w for _, w in r.roads if w["foot"]]
+        below = [(w["g"], w["layer"]) for w in roads + r.rails]
+        bridges.raise_ways(roads, "road", below)
+        bridges.raise_ways(r.rails, "rail", below)
+        spans = [(Point(q), h, w["w"] / 2) for w in roads if w["bridge"] for q, h in zip(w["p"], w["z"])]
+        bridges.raise_ways(paths, "foot", below, (shapely.STRtree([q for q, _, _ in spans]), spans))
+        up = {True: [], False: []}
+        down = {True: [], False: []}
+        for w in roads + paths:
+            ground, raised = bridges.pieces(w)
+            down[w["foot"]] += [(g, w) for g in ground]
+            up[w["foot"]] += [(p, z, w["w"] / 2 + (0 if w["foot"] else .5), w) for p, z in raised]
+        self.tracks, high_rails = [], []
+        for w in r.rails:
+            ground, raised = bridges.pieces(w)
+            self.tracks += [(g, w) for g in ground]
+            high_rails += [(p, z, w["w"] / 2, w) for p, z in raised]
+        self.tracks, self.outlines = Layer(self.tracks), Layer([(g, None) for g in r.outlines])
+        self.roads, self.paths = Layer(down[False]), Layer(down[True])
+        self.decks = bridges.Decks(up[False] + up[True] + high_rails)
+        self.busy = shapely.union_all([*[g.buffer(w["w"] / 2) for g, w in down[False] if self.decks.tree.query(g, predicate="dwithin", distance=20).size],
+                                       *[g.buffer(2.5) for g, _ in self.tracks.items]])
+        shapely.prepare(self.busy)
+        # A painted line on a flyover: it runs the way the flyover does, on it
+        on, flat_ = [], []
+        for g, code in marks:
+            mid = g.interpolate(.5, normalized=True)
+            hit = self.decks.at(mid, heading(g, g.length / 2)) if g.length > .5 else None
+            (on if hit and not self.decks.found[hit[1]][3]["foot"] and not self.decks.found[hit[1]][3].get("rail") else flat_).append((g, code) if not hit else (g, (code, hit[1])))
+        flat_ = [(g, c if isinstance(c, str) else c[0]) for g, c in flat_]
+        self.marks, self.kerbs, self.high_marks = Layer(flat_), Layer(kerbs), Layer(on)
         self.trees, self.rows, self.zebras = (Layer([(g, None) for g in v]) for v in (r.trees, r.rows, r.zebras))
         self.glyphs = digits()
         print("detail:", {"buildings": len(found), "blocks": sum(rec["s"] == "block" for rec, _ in r.buildings), "blocks known": len(blocks),
-                          "marks": len(marks), "kerbs": len(kerbs), "zebras": len(r.zebras)}, flush=True)
+                          "marks": len(marks), "on flyovers": len(on), "raised": len(self.decks.found), "kerbs": len(kerbs), "zebras": len(r.zebras)}, flush=True)
 
     def tiles(self):
         x0, y0, x1, y1 = self.features.get("tiles_m") or self.features["bbox_m"]
@@ -487,6 +545,23 @@ class Country:
             else:
                 w, col = SOLID.get(code, (.15, WHITE))
                 strip(paint, g, w, Z["paint"], col)
+        for g, (code, n) in self.high_marks.near(tb):
+            if mine(g):
+                width, col = DASHED[code][2:] if code in DASHED else SOLID.get(code, (.15, WHITE))
+                for s in dashes(g, *DASHED[code][:2]) if code in DASHED else [g]:
+                    strip(paint, s, width, lambda q, n=n: self.decks.height(n, Point(q)) + .2, col)
+        self.decks.draw(bufs, tb, self.busy)
+        self.decks.close(bufs, tb, [g for g, _ in self.outlines.near(tb)])
+        for g, w in self.tracks.near(tb):
+            part = g.intersection(tb)
+            for line in getattr(part, "geoms", [part]):
+                if line.geom_type == "LineString" and line.length > 1:
+                    strip(paint, line, 3.4, Z["court"], bridges.BALLAST)
+                    for s in (-.72, .72):
+                        rail = line.offset_curve(s)  # falls apart where a track bends sharply
+                        for r in getattr(rail, "geoms", [rail]):
+                            if r.length > .2:
+                                strip(paint, r, .16, Z["paint"], bridges.STEEL)
         for g, _ in self.kerbs.near(tb):
             if mine(g):
                 strip(paint, g.simplify(.06), .22, Z["kerb"], (.66, .65, .62))
@@ -512,14 +587,20 @@ class Country:
             elif rec["s"] == "carpark":
                 add_carpark(bufs, rec, p)
             else:
-                add_building(bufs, rec if rec["s"] in PALETTE else {**rec, "s": "office"}, p, "street")
+                add_building(bufs, rec, p, "street")
+
+        for kind, middle, shape_ in self.special:
+            if tb.covers(middle):
+                landmarks.DRAW[kind](bufs, *shape_)
 
         name = f"street_{i}_{j}.glb"
         info = build.export_tile(bufs, os.path.join(self.out, "tiles", name))
         if not info:
             return None
         entry = {"file": name, "i": i, "j": j, "x": i * T, "y": j * T, "size": T, **info}
-        blocked = shapely.union_all([solid.buffer(1.5), road, hard, A["water"]])
+        over = [self.decks.areas[n].buffer(1.5) for n in self.decks.tree.query(tb)]
+        shells = [x[0] if kind == "dome" else m.buffer(6) for kind, m, x in self.special if m.dwithin(tb, 200)]
+        blocked = shapely.union_all([solid.buffer(1.5), road, hard, A["water"], *over, *shells])
         trees = self.plant(i, j, tb, blocked, solid, A["wood"], estate.intersection(green), roads)
         if trees:
             entry["trees"] = trees

@@ -7,6 +7,10 @@ on:
       country:
         description: "Country code from countries.json, such as SG or MY"
         required: true
+      release:
+        description: "Off: build everything but leave the release a draft, to look at first"
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -317,6 +321,8 @@ jobs:
             python verify.py ../release
           fi
       - name: Publish
+        env:
+          RELEASE: ${{ inputs.release }}
         run: |
           # gh retries a failed upload itself, and the retry can hit "name already exists" when the
           # first try did land: --clobber makes another pass safe.
@@ -324,6 +330,7 @@ jobs:
           upload "$TAG" release/*  # manifest, signature and a few pack files
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | startswith(\"part-\")) | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
+          if [ "$RELEASE" = false ]; then echo "$TAG is ready and stays a draft"; exit 0; fi
           gh release edit "$TAG" --draft=false
           # Keep the two newest published packs for this country (and any -rN parts that format 3
           # builds left), and drop

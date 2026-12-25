@@ -87,6 +87,26 @@ RESIDENTIAL = {"apartments", "residential", "dormitory"}
 HDB_NAME = re.compile(r"^(blk|block)\s*\d", re.I)
 
 
+# Things mapped as a building or a part of one that nobody lives or works in: they get no windows
+SOLID = {"storage_tank", "tank", "silo", "digester", "transformer_tower", "water_tower", "bunker", "ruins", "tomb", "shrine", "monument",
+         "wall", "gate", "gatehouse", "column", "pillar", "steps", "balcony", "bridge", "garage", "garages", "shed", "toilets", "guardhouse",
+         "construction", "stable", "sty", "barn", "cowshed", "tent", "elevator", "chimney", "greenhouse"}
+OPEN = {"roof", "canopy", "carport"}
+MADE = {"tower", "chimney", "storage_tank", "silo", "water_tower", "water_tank", "gasometer", "mast", "lighthouse", "cooling_tower", "obelisk",
+        "cross", "monitoring_station", "crane", "bunker_silo", "wastewater_plant", "pumping_station", "ventilation_shaft"}
+
+
+def windowless(tags):
+    """"open": a roof on posts, "plain": walls without windows, None: an ordinary building."""
+    b = tags.get("building") or tags.get("building:part") or "yes"
+    if b in OPEN or tags.get("amenity") == "shelter" or tags.get("wall") == "no":
+        return "open"
+    if (b in SOLID or tags.get("man_made") in MADE or tags.get("tourism") == "artwork" or tags.get("historic") in ("monument", "memorial", "tomb", "ruins")
+            or tags.get("building:levels") == "0" or tags.get("power") in ("substation", "generator", "transformer")):
+        return "plain"
+    return None
+
+
 def building_style(tags, h):
     b = tags.get("building") or tags.get("building:part") or "yes"
     who = (tags.get("operator", "") + " " + tags.get("owner", "")).lower()

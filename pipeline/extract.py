@@ -15,7 +15,7 @@ from shapely import wkb
 from shapely.geometry import box, shape
 
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, ROADS, WATER, WOODED, Proj, building_style, colour,
-                 level_rank, min_height, parse_height, roof)
+                 level_rank, min_height, parse_height, roof, windowless)
 
 WKB = osmium.geom.WKBFactory()
 
@@ -86,6 +86,8 @@ class Reader(osmium.SimpleHandler):
             shape, rh = roof(t)
             rec = {"h": round(h, 1), "z0": round(max(z0, 0), 1), "s": building_style(t, h),
                    "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
+            if windowless(t):
+                rec["bare"] = windowless(t)
             (self.buildings if kind == "building" else self.parts).append((rec, g))
         elif kind == "green":
             self.green.append((matches(t, WOODED), g))

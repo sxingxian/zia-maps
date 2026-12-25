@@ -1,0 +1,38 @@
+# The Earth from space for the app's globe, cut from NASA's pictures into a release such as xe-2026.12.25-1.
+# The pictures do not change, so this only runs by hand.
+name: Earth from space
+on:
+  workflow_dispatch:
+permissions:
+  contents: write # publish the release
+concurrency: earth
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pillow numpy $(grep '^cryptography==' requirements.txt)
+      - name: Fetch NASA's pictures
+        run: |
+          mkdir src
+          base=https://assets.science.nasa.gov/content/dam/science/esd/eo/images
+          for s in A1 B1 C1 D1 A2 B2 C2 D2; do
+            echo "day-$s.jpg $base/bmng/bmng-topography-bathymetry/august/world.topo.bathy.200408.3x21600x21600.$s.jpg"
+            echo "night-$s.jpg $base/imagerecords/144000/144897/BlackMarble_2016_${s}_gray.jpg"
+          done | xargs -P 4 -L 1 sh -c 'curl -fsSL --retry 4 --retry-all-errors --retry-delay 15 -o "src/$0" "$1"'
+          ls -la src
+      - name: Cut them into squares
+        env:
+          ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }}
+        run: python pipeline/earth.py src --version "$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" -o release
+      - name: Publish
+        run: |
+          v=$(python -c "import json; print(json.load(open('release/manifest.json'))['version'])")
+          gh release create "xe-$v" release/* --latest=false --title "Earth from space $v" \
+            --notes "NASA's Blue Marble Next Generation (August 2004) and Black Marble (2016), cut into squares by commit $GITHUB_SHA. Pictures: NASA Earth Observatory."
