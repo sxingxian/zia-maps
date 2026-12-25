@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-<<<<<<< HEAD
 jobs:
   build:
     strategy:
@@ -17,45 +16,26 @@ jobs:
     concurrency: bus-timetables-${{ matrix.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-=======
-concurrency: bus-timetables
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
->>>>>>> fc723b882ce80c9631326e789736a8eb3382b8df
     permissions:
       contents: write # publish the release
     env:
       GH_TOKEN: ${{ github.token }}
-<<<<<<< HEAD
       CODE: ${{ matrix.code }}
-=======
-      CODE: MY
->>>>>>> fc723b882ce80c9631326e789736a8eb3382b8df
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-<<<<<<< HEAD
       - if: matrix.code != 'HK'
         run: bus/fetch.sh "$CODE" zips
-=======
-      - run: bus/fetch.sh "$CODE" zips
->>>>>>> fc723b882ce80c9631326e789736a8eb3382b8df
       - name: The release before, for timetables that fail this week
         run: |
           mkdir -p prev
           tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/bus-${CODE,,}-" --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
           if [ -n "$tag" ]; then gh release download "$tag" --dir prev --pattern '*.json'; fi
       - id: build
-<<<<<<< HEAD
         run: |
           if [ "$CODE" = HK ]; then python3 bus/hongkong.py prev out; else python3 bus/publish.py "$CODE" zips prev out; fi | tee -a "$GITHUB_STEP_SUMMARY"
-=======
-        run: python3 bus/publish.py "$CODE" zips prev out | tee -a "$GITHUB_STEP_SUMMARY"
->>>>>>> fc723b882ce80c9631326e789736a8eb3382b8df
         shell: bash # stops when the first part of a pipe fails
       - name: Publish
         if: steps.build.outputs.due == 'true'
