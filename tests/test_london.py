@@ -7,7 +7,7 @@ from london import TFL, build, enough, fetch
 
 
 def stop(i, lat, letter=None, lon=-0.1):
-    return {"id": i, "name": f"Stop {i}", "lat": lat, "lon": lon, **({"stopLetter": letter} if letter else {})}
+    return {"id": i, "name": f"Stop  {i}", "lat": lat, "lon": lon, **({"stopLetter": letter} if letter else {})}
 
 
 def answers(url):

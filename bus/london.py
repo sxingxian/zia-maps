@@ -34,7 +34,7 @@ def fetch(get=get):
             for s in part["stopPoint"]:
                 at[part["direction"]].add(s["id"])
                 sign = s.get("stopLetter") or ""  # or an arrow, "->N", where the sign has no letter
-                stops[s["id"]] = (s["name"], s["lon"], s["lat"], sign if re.fullmatch(r"[A-Z0-9]{1,3}", sign) else "")
+                stops[s["id"]] = (" ".join(s["name"].split()), s["lon"], s["lat"], sign if re.fullmatch(r"[A-Z0-9]{1,3}", sign) else "")
         # Each way from end to end, without its direction: the one whose stops it calls at
         ways = defaultdict(list)
         for way in a["orderedLineRoutes"]:
