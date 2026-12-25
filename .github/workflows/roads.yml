@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
           sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool
-          pip install $(grep -E '^(osmium|pyvalhalla)==' requirements.txt)
+          pip install $(grep -E '^(osmium|pyvalhalla|cryptography)==' requirements.txt)
       - id: month
         run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4 # reruns do not download again
@@ -41,6 +41,8 @@ jobs:
       - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
       - name: Build
         shell: bash # stops when the first part of a pipe fails
+        env:
+          ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }} # empty until it exists, and on a pull request from outside
         run: |
           echo "VERSION=$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           python roads/build.py "$CODE" area.osm.pbf --version "$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" -o out | tee -a "$GITHUB_STEP_SUMMARY"

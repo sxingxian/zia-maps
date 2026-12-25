@@ -10,6 +10,7 @@ All files lie end to end in <code>_N.pack, as the map's do (pipeline/package.py)
 and SHA-256 of each, and the server fetches it with a Range request.
 """
 import argparse
+import base64
 import datetime
 import gzip
 import hashlib
@@ -45,6 +46,16 @@ def build_tiles(pbf, work):
         run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
         if run.returncode:
             sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
+
+
+def inside(path, box):
+    """Is this tile in the box? An extract has loose ends of roads far outside it."""
+    level, *digits = path.with_suffix("").parts
+    size = (4, 1, .25)[int(level)]
+    row, col = divmod(int("".join(digits)), int(360 / size))
+    w, s, e, n = box
+    x, y = col * size - 180, row * size - 90
+    return x < e and x + size > w and y < n and y + size > s
 
 
 def check(work, area):
@@ -90,9 +101,12 @@ def main():
     code = a.code.lower()
 
     build_tiles(a.pbf, a.work)
+    root = a.work / "tiles"
+    for p in root.rglob("*.gph"):
+        if not inside(p.relative_to(root), area["box"]):
+            p.unlink()
     km = check(a.work, area)
     zipped = lambda b: gzip.compress(b, 9, mtime=0)  # the same roads give the same file, so phones keep it
-    root = a.work / "tiles"
     files = [(tile_file(code, p.relative_to(root)), zipped(p.read_bytes())) for p in sorted(root.rglob("*.gph"))]
     found = names(a.pbf, area["box"])
     files += [(f"{code}_names_{cell}.json.gz", zipped(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()))
@@ -105,7 +119,12 @@ def main():
         "attribution": "© OpenStreetMap contributors (ODbL)",
         "bytes": sum(x["bytes"] for x in archives), "packs": packs, "archives": archives,
     }
-    (a.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
+    body = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode()
+    (a.out / "manifest.json").write_bytes(body)
+    if key := os.environ.get("ZIA_MAP_SIGNING_KEY"):  # as the map's manifest, see pipeline/package.py
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        sig = load_pem_private_key(key.encode(), password=None).sign(body)
+        (a.out / "manifest.sig").write_text(base64.b64encode(sig).decode())
     print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places, a drive of {km:.0f} km")
 
 

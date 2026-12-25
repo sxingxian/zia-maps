@@ -59,6 +59,9 @@ class Roads(unittest.TestCase):
     def test_files(self):
         self.assertEqual(build.tile_file("sg", pathlib.Path("2/000/526/735.gph")), "sg_roads_2_526735.gph.gz")
         self.assertEqual(build.tile_file("sg", pathlib.Path("0/002/050.gph")), "sg_roads_0_2050.gph.gz")
+        tile = lambda path: build.inside(pathlib.Path(path), BOX)
+        self.assertTrue(tile("2/000/526/735.gph") and tile("0/002/050.gph"))
+        self.assertFalse(tile("2/000/526/740.gph"))  # further east
         files = [("a", b"x" * 60), ("b", b"y" * 60), ("c", b"z" * 30)]
         packs, archives = build.pack("sg", files, self.at, limit=100)
         self.assertEqual(packs, [{"file": "sg_1.pack", "bytes": 60}, {"file": "sg_2.pack", "bytes": 90}])
