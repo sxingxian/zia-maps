@@ -11,6 +11,9 @@ on:
         description: "Off: build everything but leave the release a draft, to look at first"
         type: boolean
         default: true
+      then:
+        description: "Countries to build after this one, with spaces between (see monthly.yml)"
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -204,7 +207,7 @@ jobs:
       contents: write # upload this region's tiles to the draft release
     strategy:
       fail-fast: false # one bad job must not cancel the rest; use "Re-run failed jobs"
-      max-parallel: 20
+      max-parallel: ${{ inputs.then == '' && 20 || 3 }} # in a line of many countries, leave machines for other work
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix) }}
     env:
@@ -346,3 +349,19 @@ jobs:
             while read -r t; do
               echo "$keep" | grep -qxF "${t%-r[0-9]*}" || gh release delete "$t" --yes --cleanup-tag
             done
+
+  # The next country of this line, also when this one failed. Cancelling the run ends its line.
+  next:
+    needs: assemble
+    if: ${{ !cancelled() && inputs.then != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      THEN: ${{ inputs.then }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - run: |
+          read -r code rest <<< "$THEN"
+          gh workflow run build-packs.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f country="$code" -f release="$RELEASE" -f then="$rest"
