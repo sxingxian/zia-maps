@@ -37,7 +37,7 @@ AS_IS = {"MTR", "HK", "HKU", "HKUST", "CUHK", "YMCA", "YWCA", "HSBC", "HZMB", "I
 def get(url):
     for wait in (2, 10, 40, None):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"accept": "application/json"}), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "bus-stops-builder/1.0"}), timeout=60) as r:
                 body = r.read(MOST + 1)
             if len(body) > MOST:
                 raise ValueError("answer too big")
@@ -45,7 +45,9 @@ def get(url):
         except (OSError, ValueError) as e:
             if wait is None or (isinstance(e, urllib.error.HTTPError) and e.code in (404, 422)):
                 raise
-            time.sleep(wait)
+            # a service that counts the questions says how long to wait
+            told = e.headers.get("retry-after", "") if isinstance(e, urllib.error.HTTPError) else ""
+            time.sleep(min(int(told), 120) + 1 if told.isdigit() else wait)
 
 
 def nice(name):
@@ -155,12 +157,18 @@ def build(stops, lines, box=BOX):
         ids[root.get(s, s)].append(s)
     order = sorted(ids)
     number = {s: i for i, r in enumerate(order) for s in ids[r]}
-    out = [["+".join(sorted(ids[r], key=lambda s: ("KCN".index(s[0]), s))), stops[r][0], round(stops[r][1] * 1e5), round(stops[r][2] * 1e5), ""] for r in order]
+    out = [["+".join(sorted(ids[r], key=lambda s: ("KCN".index(s[0]), s))), *stops[r], ""] for r in order]
+    return table("Asia/Hong_Kong", out, [(no, key, [number[s] for s in at]) for no, key, at in lines])
+
+
+def table(zone, stops, lines):
+    """The file: stops [id, name, lon, lat, sign], lines (no, key, [places in the list of stops])"""
+    out = [[i, name, round(lon * 1e5), round(lat * 1e5), sign] for i, name, lon, lat, sign in stops]
     lon, lat = [s[2] for s in out], [s[3] for s in out]
     return {
-        "format": 1, "zone": "Asia/Hong_Kong", "until": 20991231, "days": [], "stops": out,
+        "format": 1, "zone": zone, "until": 20991231, "days": [], "stops": out,
         "box": [round(v / 1e5, 2) for v in (min(lon) - 500, min(lat) - 500, max(lon) + 500, max(lat) + 500)],
-        "lines": [{"no": no, "to": out[number[at[-1]]][1], "route": key, "stops": [number[s] for s in at], "runs": [], "trips": [], "ids": []} for no, key, at in lines],
+        "lines": [{"no": no, "to": out[at[-1]][1], "route": key, "stops": at, "runs": [], "trips": [], "ids": []} for no, key, at in lines],
     }
 
 
@@ -170,21 +178,21 @@ def enough(made, before):
     return all(count(made, co) > 0 and (not before or count(made, co) * 2 > count(before, co)) for co in "KCN")
 
 
-if __name__ == "__main__":
+def main(code, make, enough):
     prev, out = map(pathlib.Path, sys.argv[1:])
+    file = f"{code.lower()}.json"
     today = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
     read = lambda name: json.loads((prev / name).read_text()) if (prev / name).exists() else None
-    before = read("index.json")
-    now = due({"areas": []}, before, today)
-    if now:  # some 3,500 questions, so only when it is time
-        t = build(*fetch())
-        if not enough(t, read("hk.json")):
-            raise SystemExit("a company is missing or much smaller: nothing is published")
+    now = due({"areas": []}, read("index.json"), today)
+    if now:  # hundreds of questions or more, so only when it is time
+        t = make()
+        if not enough(t, read(file)):
+            raise SystemExit("too much is missing: nothing is published")
         text = json.dumps(t, ensure_ascii=False, separators=(",", ":"))
         out.mkdir(parents=True, exist_ok=True)
-        (out / "hk.json").write_text(text)
-        area = {"name": "hk", "file": "hk.json", "box": t["box"], "until": t["until"], "live": False, "times": True, "bytes": len(text.encode())}
-        attribution = json.loads((pathlib.Path(__file__).parent / "feeds.json").read_text())["HK"]["attribution"]
+        (out / file).write_text(text)
+        area = {"name": code.lower(), "file": file, "box": t["box"], "until": t["until"], "live": False, "times": True, "bytes": len(text.encode())}
+        attribution = json.loads((pathlib.Path(__file__).parent / "feeds.json").read_text())[code]["attribution"]
         (out / "index.json").write_text(json.dumps({"format": 1, "made": today, "attribution": attribution, "areas": [area]}, separators=(",", ":")))
         shared = sum("+" in s[0] for s in t["stops"])
         print(f"{len(t['stops'])} stops, {shared} of them shared, {len(t['lines'])} lines, {area['bytes']} bytes, box {t['box']}")
@@ -192,3 +200,7 @@ if __name__ == "__main__":
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"due={str(now).lower()}\n")
+
+
+if __name__ == "__main__":
+    main("HK", lambda: build(*fetch()), enough)

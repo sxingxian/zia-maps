@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false # one country must not stop another
       matrix:
-        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK"]') }}
+        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK", "GB"]') }}
     concurrency: bus-timetables-${{ matrix.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -32,4 +32,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: python3 bus/probe.py
+      - if: matrix.code == 'MY'
+        run: bus/fetch.sh "$CODE" zips
+      - name: The release before, for timetables that fail this week
+        run: |
+          mkdir -p prev
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/bus-${CODE,,}-" --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
+          if [ -n "$tag" ]; then gh release download "$tag" --dir prev --pattern '*.json'; fi
+      - id: build
+        run: |
+          case "$CODE" in
+            HK) python3 bus/hongkong.py prev out ;;
+            GB) python3 bus/london.py prev out ;;
+            *) python3 bus/publish.py "$CODE" zips prev out ;;
+          esac | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # stops when the first part of a pipe fails
+      - name: Publish
+        if: steps.build.outputs.due == 'true'
+        run: |
+          gh release create "bus-${CODE,,}-$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" out/*.json --latest=false --title "Bus timetables $CODE $(date -u +%Y.%m.%d)" \
+            --notes "Built by commit $GITHUB_SHA. Data: $(jq -r --arg c "$CODE" '.[$c].attribution' bus/feeds.json), changed into a smaller form."
