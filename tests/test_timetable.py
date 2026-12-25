@@ -49,7 +49,7 @@ class Timetable(unittest.TestCase):
     def test_every_so_many_minutes(self):
         t, _ = build(feed(frequencies="trip_id,start_time,end_time,headway_secs\nt1,06:00:00,07:00:00,1200"), today=20261225)
         self.assertEqual(t["lines"][0]["trips"], [0, 0, 360, 0, 0, 380, 0, 0, 400, 0, 0, 1470])
-        self.assertEqual(t["lines"][0]["ids"][:3], [0, 0, 0])
+        self.assertEqual(t["lines"][0]["ids"][:3], [fnv1a("t1")] * 3)
 
     def test_over(self):
         t, facts = build(feed(), today=20280101)

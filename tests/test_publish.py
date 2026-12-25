@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from test_timetable import feed  # sets the path to bus/ too
-from publish import publish
+from publish import due, publish
 
 TODAY = 20261225
 
@@ -43,6 +43,17 @@ class Publish(unittest.TestCase):
         (self.zips / "a.zip").write_bytes(feed())
         with self.assertRaises(SystemExit):
             self.run_it("a", today=20290101)
+
+
+class Due(unittest.TestCase):
+    def test_once_a_week_or_when_one_ends(self):
+        index = lambda until, made=20261225, name="a": {"made": made, "areas": [{"name": name, "until": until}]}
+        self.assertTrue(due(index(20270301), None, 20261225))
+        self.assertFalse(due(index(20270301), index(20270201), 20261230))
+        self.assertTrue(due(index(20270301), index(20270201), 20270101))
+        self.assertTrue(due(index(20270301), index(20261231), 20261229))  # ends in two days
+        self.assertFalse(due(index(20261231), index(20261231), 20261229))  # and nothing newer
+        self.assertTrue(due(index(20270301, name="b"), index(20270201), 20261226))
 
 
 if __name__ == "__main__":

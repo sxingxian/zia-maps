@@ -11,7 +11,8 @@ The file holds everything a phone needs to show planned times without a connecti
             runs             minutes from the first stop to each stop; trips with the same driving times share one
             trips            day, run, start for each trip, in one flat list; start is in minutes after midnight and
                              may pass 24:00
-            ids              fnv1a(trip id) for each trip, to know the trip of a live bus; 0 where there is none
+            ids              fnv1a(trip id) for each trip, to know the trip of a live bus; trips that go every so
+                             many minutes share one
 """
 import csv
 import io
@@ -169,7 +170,7 @@ def build(data, box=(-180, -85, 180, 85), today=None):
         line["shape"][t.get("shape_id", "")] += 1
         run = tuple(round((x - times[0]) / 60) for x in times)
         if tid in often:
-            line["trips"] += [(t["service_id"], run, s // 60, 0) for a, b, step in often[tid] for s in range(a, b, step)]
+            line["trips"] += [(t["service_id"], run, s // 60, fnv1a(tid)) for a, b, step in often[tid] for s in range(a, b, step)]
         else:
             line["trips"].append((t["service_id"], run, times[0] // 60, fnv1a(tid)))
 
