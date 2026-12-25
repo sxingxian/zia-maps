@@ -29,7 +29,7 @@ class Reader(osmium.SimpleHandler):
         super().__init__()
         self.p, self.clip, self.only = proj, clip, only and LODS[only]
         self.rank = level_rank(only) if only else 99
-        self.buildings, self.parts, self.green, self.water, self.roads, self.trees = [], [], [], [], [], []
+        self.buildings, self.parts, self.green, self.water, self.roads, self.trees, self.wheels = [], [], [], [], [], [], []
 
     def _geom(self, raw):
         g = shapely.transform(wkb.loads(raw, hex=True), self.p.arr)
@@ -77,6 +77,8 @@ class Reader(osmium.SimpleHandler):
             return
         if self.only and g.area < (self.only["min_footprint"] if kind in ("building", "part") else self.only["min_area"]):
             return
+        if t.get("attraction") == "big_wheel":
+            self.wheels.append(g)
         if kind in ("building", "part"):
             b = t.get("building") or t.get("building:part")
             h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
@@ -88,6 +90,11 @@ class Reader(osmium.SimpleHandler):
                    "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
             if windowless(t):
                 rec["bare"] = windowless(t)
+            if t.get("building:material") == "grass":
+                rec["m"] = "grass"
+            # a roof that is round from the ground up: a glasshouse
+            if t.get("roof:shape") in ("round", "dome") and (parse_height({"height": t.get("roof:height", "0")}) or 0) >= h > 15:
+                rec["shell"] = True
             (self.buildings if kind == "building" else self.parts).append((rec, g))
         elif kind == "green":
             self.green.append((matches(t, WOODED), g))
@@ -172,6 +179,7 @@ def main():
         "buildings": [{**rec, "g": rg} for rec, g in with_parts(r.buildings, r.parts) for rg in rings(g)],
         "roads": [[c, layer, l] for c, layer, g in r.roads for l in line(g)],
         "trees": r.trees,
+        "wheels": [rg for g in r.wheels for rg in rings(g)],
     }
     with gzip.open(a.out, "wt") as f:
         json.dump(out, f, separators=(",", ":"))

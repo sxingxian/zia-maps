@@ -13,6 +13,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, Polygon, box
 
+import landmarks
 from buildings import WALL_MATS, add_building
 from geo import LODS, MAJOR, ROADS, level_rank
 from mesh import MeshBuf
@@ -21,7 +22,7 @@ from mesh import MeshBuf
 # Base colours here are for previews; buildings take their colour from COLOR_0.
 GROUND = {"land": (0.93, 0.92, 0.89), "green": (0.62, 0.78, 0.55), "water": (0.55, 0.75, 0.86),
           "road": (0.80, 0.80, 0.82), "road_major": (0.98, 0.86, 0.62)}
-MATERIALS = [*GROUND, *WALL_MATS, "roof", "roof_pitched", "plant"]
+MATERIALS = [*GROUND, *WALL_MATS, "roof", "roof_pitched", "plant", "lamp"]
 # Ground layers sit a little apart so they don't flicker; coarser levels need bigger gaps.
 LAYER_Z = {"land": 0.0, "green": 0.04, "water": 0.06, "road": 0.10, "road_major": 0.14}
 Z_SCALE = {"street": 1, "area": 3, "island": 20}
@@ -81,9 +82,9 @@ def prepare(feat, lod):
     cfg, rank = LODS[lod], level_rank(lod)
     tol = cfg["simplify"]
     b = []
-    for rec in feat["buildings"]:
-        rg = rec["g"]
-        p = Polygon(rg[0], rg[1:])
+    whole, special = landmarks.sort_out([({k: v for k, v in rec.items() if k != "g"}, Polygon(rec["g"][0], rec["g"][1:]))
+                                         for rec in feat["buildings"]], polygons(feat.get("wheels", [])))
+    for rec, p in whole:
         if rec["h"] < cfg["min_height"] or p.area < cfg["min_footprint"]:
             continue
         if lod == "island":  # far away: towers as plain footprints, no courtyards
@@ -91,7 +92,7 @@ def prepare(feat, lod):
         p = valid(p.simplify(tol, preserve_topology=True))
         if p is None or p.area < 4:
             continue
-        b.append(({k: v for k, v in rec.items() if k != "g"}, shapely.orient_polygons(p)))
+        b.append((rec, shapely.orient_polygons(p)))
     keep = lambda g: g.area >= cfg["min_area"]
 
     def simp(ps):
@@ -105,6 +106,7 @@ def prepare(feat, lod):
     greens = [(g["w"], Polygon(g["g"][0], g["g"][1:])) for g in feat["green"]]
     return {
         "buildings": no_shared_roofs(b),
+        "special": special,
         "land": simp(polygons(feat["land"])),
         "green": simp([p for _, p in greens]),
         "wooded": simp([p for w, p in greens if w]) if lod == "street" else [],
@@ -238,6 +240,9 @@ def build_tile(d, lod, cfg, zs, T, i, j, bpts, ground, rtree, nodes, out_dir):
     for idx in bi:
         rec, p = d["buildings"][idx]
         add_building(bufs, rec, p, lod)
+    for kind, c, shape in d["special"]:
+        if i * T <= c.x < (i + 1) * T and j * T <= c.y < (j + 1) * T:
+            landmarks.DRAW[kind](bufs, *shape, far=lod != "street")
     name = f"{lod}_{i}_{j}.glb"
     info = export_tile(bufs, os.path.join(out_dir, "tiles", name))
     if not info:

@@ -94,6 +94,8 @@ def add_building(bufs, b, p, detail):
         bufs["roof"].add_poly(p, h, col)
         if detail == "street":
             _parapet_and_plant(bufs, b, p, h, wall_col, col, rnd)
+        elif detail == "area" and h - z0 > 45 and p.area > 260 and not b.get("bare"):  # what gives a skyline its shape
+            _top_storey(bufs, p, h, style, wall_col)
     if detail == "street" and not b.get("bare"):
         _relief(bufs, b, p, z0, eave, style, wall_col, rnd)
 
@@ -138,13 +140,17 @@ def _relief(bufs, b, p, z0, top, style, col, rnd):
             standing(bufs["wall_plain"], at(.5), d, n, ln[k] * .82, 2, 4.3, 4.65, (.8, .8, .79))
             left -= 1
     if tall > 24 and p.area > 260 and roof_kind(b, p) == "flat":
-        up = p.buffer(-max(2.5, math.sqrt(p.area) * .16), join_style="mitre")
-        for q in getattr(up, "geoms", [up]):
-            if q.geom_type == "Polygon" and q.area > 40:
-                q = shapely.orient_polygons(q.simplify(.5))
-                high = top + (5 if style == "tower" else 3.2)
-                bufs["wall_plain"].add_walls(q, top, high, tuple(c * .86 for c in col))
-                bufs["roof"].add_poly(q, high, FLAT_ROOF[0])
+        _top_storey(bufs, p, top, style, col)
+
+
+def _top_storey(bufs, p, top, style, col):
+    up = p.buffer(-max(2.5, math.sqrt(p.area) * .16), join_style="mitre")
+    for q in getattr(up, "geoms", [up]):
+        if q.geom_type == "Polygon" and q.area > 40:
+            q = shapely.orient_polygons(q.simplify(.5))
+            high = top + (5 if style == "tower" else 3.2)
+            bufs["wall_plain"].add_walls(q, top, high, tuple(c * .86 for c in col))
+            bufs["roof"].add_poly(q, high, FLAT_ROOF[0])
 
 
 def _pitched(roofb, walls, p, kind, eave, top, col, wall_col):
