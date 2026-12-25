@@ -1,0 +1,60 @@
+# The roads and place names of an area, for directions inside the app, as a release such as roads-sg-2026.12.25-3.
+# On a pull request they are built and checked but not published.
+name: Roads
+on:
+  schedule:
+    - cron: "0 20 3 * *" # 04:00 Singapore time on the 4th, after the maps
+  workflow_dispatch:
+  pull_request:
+    paths: [roads/**, .github/workflows/roads.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false # one area must not stop another
+      matrix:
+        code: [SG]
+    concurrency: roads-${{ matrix.code }}-${{ github.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # publish the release
+    env:
+      CODE: ${{ matrix.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
+          sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool
+          pip install $(grep -E '^(osmium|pyvalhalla|cryptography)==' requirements.txt)
+      - id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4 # reruns do not download again
+        with:
+          path: area.osm.pbf
+          key: roads-${{ matrix.code }}-${{ steps.month.outputs.key }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
+      - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
+      - name: Build
+        shell: bash # stops when the first part of a pipe fails
+        env:
+          ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }} # empty until it exists, and on a pull request from outside
+        run: |
+          echo "VERSION=$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          python roads/build.py "$CODE" area.osm.pbf --version "$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" -o out | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=${CODE,,}
+          gh release create "roads-$code-$VERSION" out/* --latest=false --title "Roads $CODE $VERSION" \
+            --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
+          # Phones may still be fetching the one before: keep two.
+          gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | startswith(\"roads-$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

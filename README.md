@@ -95,6 +95,14 @@ and the app asks for the times. London (TfL) answers 50 questions a minute witho
 
 To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
 
+## Roads
+
+`roads/` builds what the app needs to find a way without asking a server: the roads as tiles of the
+[Valhalla](https://github.com/valhalla/valhalla) route finder (MIT), and the names of places. The workflow **Roads**
+publishes a release such as `roads-sg-2026.12.25-3` every month. `roads/areas.json` lists the areas; `roads/build.py`
+and `roads/names.py` explain the files. Before publishing, it drives across the area once and stops if the way is
+missing or has a wrong length.
+
 ## One-time setup: signing key
 
 On your own computer, in this repo:

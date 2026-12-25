@@ -1,0 +1,97 @@
+import gzip
+import hashlib
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+import osmium
+from osmium.osm import mutable as m
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "roads"))
+import build
+from names import cell, names
+
+BOX = [103.5, 1.0, 104.25, 1.75]
+
+
+def town(path):
+    """Two roads that cross, one of them one way, a school, a block of flats and a shop."""
+    w = osmium.SimpleWriter(path, overwrite=True)
+    at = [(103.80, 1.30), (103.81, 1.30), (103.82, 1.30), (103.81, 1.31), (103.81, 1.29),
+          (103.802, 1.302), (103.803, 1.302), (103.803, 1.303), (103.802, 1.303)]
+    for i, xy in enumerate(at, 1):
+        w.add_node(m.Node(id=i, version=1, location=xy))
+    w.add_node(m.Node(id=20, version=1, location=(103.805, 1.301), tags={"shop": "bakery", "name": "Kopi  Corner", "name:en": "Coffee Corner"}))
+    w.add_node(m.Node(id=21, version=1, location=(103.806, 1.301), tags={"addr:housenumber": "12A", "addr:street": "Long Road", "addr:postcode": "310012"}))
+    w.add_node(m.Node(id=22, version=1, location=(103.807, 1.301), tags={"amenity": "bench", "name": "A bench"}))
+    w.add_node(m.Node(id=23, version=1, location=(105.0, 1.301), tags={"shop": "bakery", "name": "Outside"}))
+    w.add_way(m.Way(id=1, version=1, nodes=[1, 2, 3], tags={"highway": "primary", "name": "Long Road"}))
+    w.add_way(m.Way(id=2, version=1, nodes=[4, 2, 5], tags={"highway": "residential", "name": "Cross Street", "oneway": "yes"}))
+    w.add_way(m.Way(id=3, version=1, nodes=[6, 7, 8, 9, 6], tags={"building": "school", "amenity": "school", "name": "First School"}))
+    w.close()
+
+
+class Roads(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.at = pathlib.Path(self.tmp.name)
+        self.pbf = str(self.at / "town.osm.pbf")
+        town(self.pbf)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_names(self):
+        rows = names(self.pbf, BOX)
+        self.assertEqual(list(rows), [cell(103.81, 1.30)])
+        rows = {r[0]: r[1:] for r in rows[cell(103.81, 1.30)]}
+        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School"})
+        self.assertEqual(rows["Kopi Corner"], ["p", "", 10380500, 130100, "Coffee Corner"])
+        self.assertEqual(rows["12A Long Road"], ["b", "310012", 10380600, 130100])
+        self.assertEqual(rows["First School"][0], "p")  # once, though it is a closed way and an area
+        self.assertEqual(rows["Long Road"][0], "s")
+
+    def test_cell_is_valhallas_number(self):
+        self.assertEqual(cell(103.85, 1.33), 526735)
+
+    def test_files(self):
+        self.assertEqual(build.tile_file("sg", pathlib.Path("2/000/526/735.gph")), "sg_roads_2_526735.gph.gz")
+        self.assertEqual(build.tile_file("sg", pathlib.Path("0/002/050.gph")), "sg_roads_0_2050.gph.gz")
+        tile = lambda path: build.inside(pathlib.Path(path), BOX)
+        self.assertTrue(tile("2/000/526/735.gph") and tile("0/002/050.gph"))
+        self.assertFalse(tile("2/000/526/740.gph"))  # further east
+        files = [("a", b"x" * 60), ("b", b"y" * 60), ("c", b"z" * 30)]
+        packs, archives = build.pack("sg", files, self.at, limit=100)
+        self.assertEqual(packs, [{"file": "sg_1.pack", "bytes": 60}, {"file": "sg_2.pack", "bytes": 90}])
+        for (name, data), a in zip(files, archives):
+            part = (self.at / a["pack"]).read_bytes()[a["offset"]:a["offset"] + a["bytes"]]
+            self.assertEqual((a["file"], part, a["sha256"]), (name, data, hashlib.sha256(data).hexdigest()))
+
+    def test_tiles_give_a_way(self):
+        work = self.at / "work"
+        (work / "tiles").mkdir(parents=True)
+        build.build_tiles(self.pbf, work)
+        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [a, b, least, most]})
+        self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
+        with self.assertRaises(SystemExit):
+            drive([103.801, 1.30], [103.819, 1.30], 5, 9)
+        # as on the phone: opened gzipped
+        for p in (work / "tiles").rglob("*.gph"):
+            pathlib.Path(f"{p}.gz").write_bytes(gzip.compress(p.read_bytes(), mtime=0))
+            p.unlink()
+        self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
+
+
+class Areas(unittest.TestCase):
+    def test_boxes_lie_on_whole_tiles(self):
+        areas = json.loads((pathlib.Path(build.__file__).parent / "areas.json").read_text())
+        for code, a in areas.items():
+            if code != "_note":
+                self.assertTrue(all((x * 4).is_integer() for x in map(float, a["box"])), code)
+                self.assertTrue(a["geofabrik"] and a["mirror"] and len(a["check"]) == 4, code)
+
+
+if __name__ == "__main__":
+    unittest.main()
