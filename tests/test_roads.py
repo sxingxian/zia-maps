@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 import pathlib
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -27,9 +28,15 @@ def town(path):
     w.add_node(m.Node(id=21, version=1, location=(103.806, 1.301), tags={"addr:housenumber": "12A", "addr:street": "Long Road", "addr:postcode": "310012"}))
     w.add_node(m.Node(id=22, version=1, location=(103.807, 1.301), tags={"amenity": "bench", "name": "A bench"}))
     w.add_node(m.Node(id=23, version=1, location=(105.0, 1.301), tags={"shop": "bakery", "name": "Outside"}))
-    w.add_way(m.Way(id=1, version=1, nodes=[1, 2, 3], tags={"highway": "primary", "name": "Long Road"}))
+    w.add_way(m.Way(id=1, version=1, nodes=[1, 2, 3], tags={"highway": "primary", "name": "Long Road", "name:zh": "长路", "name:ms": "Jalan Panjang"}))
     w.add_way(m.Way(id=2, version=1, nodes=[4, 2, 5], tags={"highway": "residential", "name": "Cross Street", "oneway": "yes"}))
     w.add_way(m.Way(id=3, version=1, nodes=[6, 7, 8, 9, 6], tags={"building": "school", "amenity": "school", "name": "First School"}))
+    # a country around it, where people drive on the left and speak four languages
+    for i, xy in enumerate([(103.6, 1.2), (104.1, 1.2), (104.1, 1.5), (103.6, 1.5)], 30):
+        w.add_node(m.Node(id=i, version=1, location=xy))
+    w.add_way(m.Way(id=4, version=1, nodes=[30, 31, 32, 33, 30], tags={"boundary": "administrative", "admin_level": "2"}))
+    w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
+        "type": "boundary", "boundary": "administrative", "admin_level": "2", "name": "Singapore", "name:en": "Singapore", "ISO3166-1": "SG"}))
     w.close()
 
 
@@ -77,6 +84,10 @@ class Roads(unittest.TestCase):
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
         with self.assertRaises(SystemExit):
             drive([103.801, 1.30], [103.819, 1.30], 5, 9)
+        trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": x, "lat": 1.30} for x in (103.801, 103.819)], "costing": "auto"})
+        self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["Long Road"])  # in one language
+        admins = sqlite3.connect(work / "admins.sqlite").execute("select iso_code, drive_on_right from admins").fetchall()
+        self.assertEqual(admins, [("SG", 0)])
         # as on the phone: opened gzipped
         for p in (work / "tiles").rglob("*.gph"):
             pathlib.Path(f"{p}.gz").write_bytes(gzip.compress(p.read_bytes(), mtime=0))

@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import pathlib
+import sqlite3
 import subprocess
 import sys
 
@@ -43,6 +44,10 @@ def build_tiles(pbf, work):
     m["timezone"] = ""
     (work / "valhalla.json").write_text(json.dumps(config))
     for tool in ("valhalla_build_admins", "valhalla_build_tiles"):
+        if tool == "valhalla_build_tiles":
+            # A country's languages would put every road's name in each of them into what is shown and said
+            with sqlite3.connect(m["admin"]) as db:
+                db.execute("update admins set default_language = null, supported_languages = null")
         run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
         if run.returncode:
             sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
