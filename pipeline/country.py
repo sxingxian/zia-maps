@@ -18,7 +18,8 @@ print(f"name={c['name']}")
 # A US state is built with a strip of its neighbours ("near"), from their extracts too
 sources = [c["geofabrik"], *c.get("near", [])]
 print("geofabrik=" + " ".join(s or "-" for s in sources))  # "-": only the mirror has it
-print("key=" + (sources[0] or c["mirror"] if len(sources) == 1 else c["code"]))
+# Countries that share one extract share its cached copy, unless the mirror holds a different file for each
+print("key=" + (sources[0] if len(sources) == 1 and not c.get("mirror") else c["code"]))
 
 
 def mirror(path):  # OpenStreetMap France spells some paths differently; "mirror" in countries.json covers the rest
