@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 
 import osmium
 
-HOLE = 120  # metres that may be missing between two pieces of road
+HOLE = 600  # metres that may be missing between two pieces of road, crossed in a straight line,
+MISSING = .05  # and this part of the whole way
 CLOSE = 2.5  # metres a point may be off, to leave out the points on a straight piece
 
 
@@ -24,16 +25,14 @@ def metres(a, b):
 
 def chain(ways):
     """One line out of the pieces of road in driving order; each is [(node, lon, lat), ...]. None when a piece is missing."""
-    out = []
+    out, missing = [], 0
     for i, w in enumerate(ways):
         after = {n[0] for n in ways[i + 1]} if i + 1 < len(ways) else set()
         if len(w) > 3 and w[0][0] == w[-1][0]:  # a roundabout: only the part between where the bus comes in and leaves
             ring = w[:-1]
             start = next((k for k, n in enumerate(ring) if out and n[0] == out[-1][0]), None)
-            if start is None and not out:
-                start = 0
             if start is None:
-                return None
+                start = min(range(len(ring)), key=lambda k: metres(out[-1][1:], ring[k][1:])) if out else 0
             ring = ring[start:] + ring[:start]
             leave = next((k for k, n in enumerate(ring) if k and n[0] in after), len(ring) - 1)
             piece = ring[:leave + 1]
@@ -41,9 +40,14 @@ def chain(ways):
             piece = w if metres(out[-1][1:], w[0][1:]) <= metres(out[-1][1:], w[-1][1:]) else w[::-1]
         else:
             piece = w[::-1] if w[0][0] in after else w
-        if out and metres(out[-1][1:], piece[0][1:]) > HOLE:
-            return None
+        if out:
+            hole = metres(out[-1][1:], piece[0][1:])
+            missing += hole
+            if hole > HOLE:
+                return None
         out += piece[1:] if out and out[-1][0] == piece[0][0] else piece
+    if missing > MISSING * sum(metres(a[1:], b[1:]) for a, b in zip(out, out[1:])):
+        return None
     return [n[1:] for n in out] or None
 
 
