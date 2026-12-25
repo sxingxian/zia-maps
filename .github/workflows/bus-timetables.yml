@@ -1,0 +1,38 @@
+# Every day a look at the bus timetables of each country and, once a week or when one of them
+# is about to end, small files of them for the app, as a release such as bus-my-2026.12.28-7.
+name: Bus timetables
+on:
+  schedule:
+    - cron: "20 19 * * *" # 03:20 in Malaysia
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: bus-timetables
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # publish the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CODE: MY
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: bus/fetch.sh "$CODE" zips
+      - name: The release before, for timetables that fail this week
+        run: |
+          mkdir -p prev
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/bus-${CODE,,}-" --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
+          if [ -n "$tag" ]; then gh release download "$tag" --dir prev --pattern '*.json'; fi
+      - id: build
+        run: python3 bus/publish.py "$CODE" zips prev out | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # stops when the first part of a pipe fails
+      - name: Publish
+        if: steps.build.outputs.due == 'true'
+        run: |
+          gh release create "bus-${CODE,,}-$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" out/*.json --latest=false --title "Bus timetables $CODE $(date -u +%Y.%m.%d)" \
+            --notes "Built by commit $GITHUB_SHA. Data: $(jq -r --arg c "$CODE" '.[$c].attribution' bus/feeds.json), changed into a smaller form."

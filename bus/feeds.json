@@ -1,0 +1,24 @@
+{
+  "MY": {
+    "box": [99, 0.5, 120, 8],
+    "every": 16,
+    "attribution": "data.gov.my (CC BY 4.0)",
+    "static": "https://api.data.gov.my/gtfs-static/",
+    "live": "https://api.data.gov.my/gtfs-realtime/vehicle-position/",
+    "feeds": {
+      "rapid-bus-kl": "prasarana?category=rapid-bus-kl",
+      "rapid-bus-mrtfeeder": "prasarana?category=rapid-bus-mrtfeeder",
+      "rapid-bus-penang": "prasarana?category=rapid-bus-penang",
+      "mybas-kangar": "mybas-kangar",
+      "mybas-alor-setar": "mybas-alor-setar",
+      "mybas-kota-bharu": "mybas-kota-bharu",
+      "mybas-kuala-terengganu": "mybas-kuala-terengganu",
+      "mybas-ipoh": "mybas-ipoh",
+      "mybas-seremban-a": "mybas-seremban-a",
+      "mybas-seremban-b": "mybas-seremban-b",
+      "mybas-melaka": "mybas-melaka",
+      "mybas-johor": "mybas-johor",
+      "mybas-kuching": "mybas-kuching"
+    }
+  }
+}

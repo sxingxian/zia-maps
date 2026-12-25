@@ -76,6 +76,16 @@ Lighting isn't baked: the phone lights tiles live from the real sun and moon.
 - **Add a country:** add it to `countries.json` with its Geofabrik path and bounding box.
 - Each country keeps its two newest releases. Older ones are deleted.
 
+## Bus timetables
+
+`bus/` turns public bus timetables (GTFS) into small files that the app keeps for use without a connection. The workflow
+**Bus timetables** looks every day and publishes a release such as `bus-my-2026.12.28-7` once a week, or sooner when a
+timetable is about to end. `bus/feeds.json` lists the services of each country, `bus/timetable.py` explains the file
+format, and a timetable that fails is replaced by the one of the release before. Malaysia's data comes from data.gov.my
+(CC BY 4.0), which takes 4 calls a minute.
+
+To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
+
 ## One-time setup: signing key
 
 On your own computer, in this repo:

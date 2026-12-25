@@ -2,6 +2,7 @@
 # End-to-end test on a small made-up town: extract -> Blender build -> Draco -> package -> verify.
 set -euo pipefail
 PY=${PY:-python}
+(cd "$(dirname "$0")" && $PY -m unittest discover -p "test_*.py")
 T=$(mktemp -d)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BBOX=$($PY "$ROOT/tests/make_fixture.py" "$T/in")
