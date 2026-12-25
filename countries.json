@@ -3105,7 +3105,8 @@
     {
       "code": "VI",
       "name": "U.S. Virgin Islands",
-      "geofabrik": "north-america/us/us-virgin-islands",
+      "geofabrik": "north-america/us/us-virgin-islands/us-virgin-islands",
+      "mirror": "north-america/us/us_virgin_islands",
       "bbox": [
         -65.2,
         17.6,
