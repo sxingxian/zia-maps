@@ -558,7 +558,10 @@ class Country:
                 if line.geom_type == "LineString" and line.length > 1:
                     strip(paint, line, 3.4, Z["court"], bridges.BALLAST)
                     for s in (-.72, .72):
-                        strip(paint, line.offset_curve(s), .16, Z["paint"], bridges.STEEL)
+                        rail = line.offset_curve(s)  # falls apart where a track bends sharply
+                        for r in getattr(rail, "geoms", [rail]):
+                            if r.length > .2:
+                                strip(paint, r, .16, Z["paint"], bridges.STEEL)
         for g, _ in self.kerbs.near(tb):
             if mine(g):
                 strip(paint, g.simplify(.06), .22, Z["kerb"], (.66, .65, .62))
