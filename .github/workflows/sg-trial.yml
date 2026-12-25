@@ -1,0 +1,60 @@
+name: Singapore detail trial data
+# Raw open data for two areas (Marina Bay, Toa Payoh), to try a more detailed look. Not part of any pack.
+on:
+  push:
+    branches: [claude/project-thread-dqg36h]
+    paths: [.github/workflows/sg-trial.yml]
+permissions:
+  contents: write # the trial release
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.*
+          sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool gdal-bin
+      - name: Map data
+        run: |
+          mkdir -p out
+          for wait in 0 60 180 600; do
+            sleep $wait
+            curl -fsSL --retry 2 -o src.osm.pbf https://download.geofabrik.de/asia/malaysia-singapore-brunei-latest.osm.pbf && break
+            curl -fsSL --retry 2 -o src.osm.pbf https://download.openstreetmap.fr/extracts/asia/singapore-latest.osm.pbf && break
+          done
+          osmium extract -b 103.843,1.274,103.872,1.298 --strategy smart src.osm.pbf -o out/marina.osm.pbf
+          osmium extract -b 103.838,1.324,103.864,1.344 --strategy smart src.osm.pbf -o out/toapayoh.osm.pbf
+      - name: Open government data (data.gov.sg, Open Data Licence)
+        run: |
+          get() { # dataset id, file
+            for i in 1 2 3 4 5 6; do
+              u=$(curl -fsSL "https://api-open.data.gov.sg/v1/public/api/datasets/$1/poll-download" | jq -r '.data.url // empty')
+              [ -n "$u" ] && curl -fsSL --retry 3 -o "$2" "$u" && return 0
+              sleep 15
+            done
+            echo "::warning::$2 not available"
+          }
+          get d_fa71cc0c433275f4d2b0133358cc4fbf lane.geojson
+          get d_45d62178079823aea49a2a7d3d7803c7 kerb.geojson
+          get d_17f5382f26140b1fdae0ba2ef6239d2f out/hdb-property.csv
+          ls -la
+          for k in lane kerb; do
+            [ -f $k.geojson ] || continue
+            ogr2ogr -f GeoJSON -lco COORDINATE_PRECISION=7 -spat 103.843 1.274 103.872 1.298 out/marina-$k.geojson $k.geojson
+            ogr2ogr -f GeoJSON -lco COORDINATE_PRECISION=7 -spat 103.838 1.324 103.864 1.344 out/toapayoh-$k.geojson $k.geojson
+          done
+          for p in $(seq 1 400); do
+            r=$(curl -fsSL --retry 3 "https://api-production.data.gov.sg/v2/public/api/datasets?page=$p") || break
+            n=$(jq '.data.datasets | length' <<< "$r"); [ "$n" = 0 ] && break
+            jq -r '.data.datasets[] | [.datasetId, .format, .managedByAgencyName, .lastUpdatedAt, .name] | @tsv' <<< "$r" | grep -E 'GEOJSON|KML|SHP' >> out/datasets.tsv || true
+            [ "$p" -ge "$(jq '.data.pages // 400' <<< "$r")" ] && break
+          done
+          ls -la out
+      - name: Publish for the trial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create singapore-trial --repo "$GITHUB_REPOSITORY" --target main --prerelease --title "Singapore detail trial data" \
+            --notes "Raw open data for trying a more detailed look. Map data © OpenStreetMap contributors (ODbL). Contains information from data.gov.sg under the Open Data Licence." || true
+          gh release upload singapore-trial out/* --repo "$GITHUB_REPOSITORY" --clobber
