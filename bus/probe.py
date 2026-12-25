@@ -3,7 +3,7 @@ B="https://api.tfl.gov.uk"
 def get(p, **h):
     t=time.time()
     try:
-        r=urllib.request.urlopen(urllib.request.Request(B+p,headers={"accept":"application/json",**h}),timeout=60); b=r.read(); s=r.status; H=r.headers
+        r=urllib.request.urlopen(urllib.request.Request(B+p,headers={"user-agent":"bus-stops-builder/1.0","accept":"application/json",**h}),timeout=60); b=r.read(); s=r.status; H=r.headers
     except urllib.error.HTTPError as e: b=e.read(); s=e.code; H=e.headers
     print("##",p,h,s,len(b),round(time.time()-t,1),{k:v for k,v in H.items() if "imit" in k or "etry" in k or "ache" in k})
     try: return json.loads(b)
