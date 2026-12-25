@@ -54,7 +54,8 @@ def main():
         lods = [l for l in job["lods"].split(",") if not (a.detail and l == "street")]
         run(sys.executable, f"{HERE}/build.py", feats, "-o", out, "--lods", ",".join(lods), quiet=True)
         if a.detail and "street" in job["lods"]:
-            run(sys.executable, f"{HERE}/detail.py", clip, "--features", feats, "--data", a.detail, "-o", out)
+            # the whole country: a flyover must have one height in every region
+            run(sys.executable, f"{HERE}/detail.py", a.pbf, "--features", feats, "--data", a.detail, "-o", out)
         for lod in job["lods"].split(","):
             print(json.load(open(f"{out}/{lod}.json"))["tiles"].__len__(), lod, "tiles", flush=True)
         run("node", f"{HERE}/compress.mjs", out)

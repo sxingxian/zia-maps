@@ -11,13 +11,13 @@ from shapely.geometry import LineString, Point, Polygon
 
 STEP = 10  # metres between the points a height is worked out for
 CLEAR = 6.0  # metres for each layer a road lies over another
-OVER_WATER = {"road": 3.4, "foot": 2.8}
+OVER_WATER = {"road": 3.4, "foot": 2.8, "rail": 7.5}  # and the least a railway viaduct has anywhere
 END = 1.2  # what a bridge starts with
-SLOPE = {"road": .055, "foot": .12, "steps": .55}
-APPROACH = {"road": .055, "foot": .3, "steps": .55}  # off the bridge: a pavement gets back to the ground soon
+SLOPE = {"road": .055, "foot": .12, "steps": .55, "rail": .03}
+APPROACH = {"road": .055, "foot": .3, "steps": .55, "rail": .03}  # off the bridge: a pavement gets back to the ground soon
 LOW = .15  # lower than this is the ground
 DEPTH = 1.1  # of a deck
-PALE, UNDER = (.74, .73, .70), (.52, .51, .49)
+PALE, UNDER, BALLAST, STEEL = (.74, .73, .70), (.52, .51, .49), (.42, .40, .38), (.22, .22, .23)
 
 
 def dense(line):
@@ -88,7 +88,7 @@ def raise_ways(ways, kind, below, decks=None):
             at = w["g"].intersection(g)
             if at.is_empty or min(at.distance(Point(w["g"].coords[0])), at.distance(Point(w["g"].coords[-1]))) < .5 and w["g"].length > 8:
                 continue
-            top = CLEAR * w["layer"] - (.6 if kind == "foot" else 0)
+            top = CLEAR * w["layer"] + {"foot": -.6, "road": 0, "rail": 1.5}[kind]
             q = at.centroid
             k = w["k"][int(np.argmin(np.hypot(*(w["p"] - (q.x, q.y)).T)))]
             need[k] = max(need.get(k, 0), top)
@@ -137,6 +137,13 @@ def sides(p, half):
     return np.column_stack((-t[:, 1], t[:, 0])) * half
 
 
+def tracks(buf, p, m, z):
+    """Two rails between two points."""
+    for s in (-.72, .72):
+        a, b = p + m * (s + .1), p + m * (s - .1)
+        buf.add_faces([(*b[0], z[0] + .12), (*b[1], z[1] + .12), (*a[1], z[1] + .12), (*a[0], z[0] + .12)], [(0, 1, 2, 3)], STEEL)
+
+
 class Decks:
     """Everything raised near a tile."""
 
@@ -169,7 +176,8 @@ class Decks:
         for n, (p, z, half, w) in enumerate(self.found):
             m = sides(p, half)
             foot = w["foot"]
-            top = bufs["pave" if foot else "road_major" if w["major"] else "road"]
+            rail_ = w.get("rail")
+            top = bufs["paint" if rail_ else "pave" if foot else "road_major" if w["major"] else "road"]
             wall = bufs["wall_plain"]
             z = z + .13 + (n % 7) * .004  # decks that meet do not flicker
             deep = .45 if foot else DEPTH
@@ -179,7 +187,9 @@ class Decks:
                     continue
                 L, R = p[i:i + 2] + m[i:i + 2], p[i:i + 2] - m[i:i + 2]
                 (z0, z1) = z[i:i + 2]
-                top.add_faces([(*R[0], z0), (*R[1], z1), (*L[1], z1), (*L[0], z0)], [(0, 1, 2, 3)], (1, 1, 1))
+                top.add_faces([(*R[0], z0), (*R[1], z1), (*L[1], z1), (*L[0], z0)], [(0, 1, 2, 3)], BALLAST if rail_ else (1, 1, 1))
+                if rail_:
+                    tracks(top, p[i:i + 2], m[i:i + 2] / half, (z0, z1))
                 low = [max(0, h - deep) if w["bridge"] else 0 for h in (z0, z1)]
                 if w["bridge"]:
                     wall.add_faces([(*L[0], low[0]), (*L[1], low[1]), (*R[1], low[1]), (*R[0], low[0])], [(0, 1, 2, 3)], UNDER)
@@ -199,6 +209,29 @@ class Decks:
                                        [(3, 2, 1, 0) if out > 0 else (0, 1, 2, 3)], PALE)
             if w["bridge"]:
                 self.pillars(bufs["wall_plain"], p, z - deep, half, foot, tb, busy, n)
+
+    def close(self, bufs, tb, outlines):
+        """Close the slits between the halves of one bridge, where its outline is mapped."""
+        for g in outlines:
+            near = [n for n in self.tree.query(g, predicate="intersects") if self.found[n][3]["bridge"] and not self.found[n][3]["foot"]]
+            if len(near) < 2:
+                continue
+            decks = shapely.union_all([self.areas[n] for n in near])
+            slit = g.intersection(tb).difference(decks).intersection(decks.buffer(4))
+            x0, y0, x1, y1 = slit.bounds if not slit.is_empty else (0, 0, 0, 0)
+            for x in np.arange(x0, x1, 20):
+                for y in np.arange(y0, y1, 20):  # small pieces, so they follow the slope
+                    part = slit.intersection(shapely.box(x, y, x + 20, y + 20))
+                    for q in getattr(part, "geoms", [part]):
+                        if q.geom_type != "Polygon" or q.area < .5:
+                            continue
+                        for name, down, drop in (("pave", False, .02), ("wall_plain", True, .6)):
+                            buf, at = bufs[name], len(bufs[name].v)
+                            buf.add_poly(shapely.orient_polygons(q), 0, UNDER if down else (1, 1, 1), down=down)
+                            for k in range(at, len(buf.v)):
+                                c = Point(buf.v[k][:2])
+                                n = min(near, key=lambda n: self.areas[n].distance(c))
+                                buf.v[k] = (*buf.v[k][:2], max(.1, self.height(n, c) + .13 - drop))
 
     def height(self, n, q):
         p, z, _, _ = self.found[n]

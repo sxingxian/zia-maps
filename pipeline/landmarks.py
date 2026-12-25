@@ -56,7 +56,7 @@ def wheel(bufs, footprint, low, high):
 def planted_tower(bufs, c, r, h, crown):
     """A tall planted trunk that opens like a tree."""
     n = 14
-    buf = bufs["wall_plain"]
+    buf, lit = bufs["wall_plain"], bufs["lamp"]
     turn = np.arange(n) * 2 * math.pi / n
     dirs = np.column_stack((np.cos(turn), np.sin(turn)))
     rings = [(0, r * 1.25), (h * .12, r), (h * .62, r * .8), (h * .74, r * .95)]
@@ -67,13 +67,13 @@ def planted_tower(bufs, c, r, h, crown):
     out = [(h * .60, r * .85), (h * .78, r * 1.15), (h * .90, r + (crown - r) * .5), (h, crown)]
     for q0, q in ((dirs[k], (dirs[k] + dirs[(k + 1) % n]) / 2) for k in range(n)):
         for (z0, r0), (z1, r1) in zip(out, out[1:]):
-            bar(buf, (*(c + q0 * r0), z0), (*(c + q0 * r1), z1), .2, CROWN, 3)
+            bar(lit, (*(c + q0 * r0), z0), (*(c + q0 * r1), z1), .2, CROWN, 3)
         z0, r0 = out[2]
         for s in (q0 * .5 + q * .5, q * 1.02):
-            bar(buf, (*(c + q0 * r0), z0), (*(c + s * crown), h), .13, CROWN, 3)
+            bar(lit, (*(c + q0 * r0), z0), (*(c + s * crown), h), .13, CROWN, 3)
     for z, rr in ((h, crown), (h * .93, r + (crown - r) * .64)):
         for a, b in zip(dirs, np.roll(dirs, -1, axis=0)):
-            bar(buf, (*(c + a * rr), z), (*(c + b * rr), z), .17, CROWN, 3)
+            bar(lit, (*(c + a * rr), z), (*(c + b * rr), z), .17, CROWN, 3)
     buf.add_poly(shapely.orient_polygons(Point(*c).buffer(r * .95)), h * .74, STEM)
 
 

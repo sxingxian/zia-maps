@@ -8,7 +8,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BBOX=$($PY "$ROOT/tests/make_fixture.py" "$T/in")
 cd "$ROOT/pipeline"
 $PY - <<'PY'  # junk height tags seen in real OSM data must not crash the build
-from geo import parse_height
+from geo import parse_height, windowless
+assert [windowless(t) for t in ({"building": "roof"}, {"building": "yes", "amenity": "shelter"}, {"building": "yes", "man_made": "water_tower"},
+        {"building:part": "yes"}, {"building": "apartments"}, {"building": "yes", "man_made": "works"})] == ["open", "open", "plain", None, None, None]
 assert parse_height({"height": "m"}) is None and parse_height({"height": " "}) is None
 assert parse_height({"height": "12 m"}) == 12 and parse_height({"building:levels": "3"}) == 3 * 3.2 + 1.5
 PY
