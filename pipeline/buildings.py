@@ -25,7 +25,7 @@ PALETTE = {
 FLAT_ROOF = [(0.56, 0.56, 0.55), (0.62, 0.61, 0.58), (0.50, 0.52, 0.53)]
 TILE_ROOF = [(0.64, 0.31, 0.21), (0.58, 0.27, 0.19), (0.70, 0.38, 0.25), (0.36, 0.36, 0.38)]
 PLANT = (0.66, 0.66, 0.64)
-WALL_MATS = [f"wall_{s}" for s in STYLES]
+WALL_MATS = [*[f"wall_{s}" for s in STYLES], "wall_plain", "wall_balcony"]
 
 
 def hex_rgb(h):
@@ -91,7 +91,58 @@ def add_building(bufs, b, p, detail):
         col = hex_rgb(b["rc"]) if b.get("rc") else rnd.choice(FLAT_ROOF)
         bufs["roof"].add_poly(p, h, col)
         if detail == "street":
-            _parapet_and_plant(bufs, walls, b, p, h, wall_col, col, rnd)
+            _parapet_and_plant(bufs, b, p, h, wall_col, col, rnd)
+    if detail == "street" and not b.get("bare"):
+        _relief(bufs, b, p, z0, eave, style, wall_col, rnd)
+
+
+def standing(buf, a, d, n, wide, deep, z0, z1, col):
+    """A box standing out of a wall: `a` its middle at the wall, `d` along the wall, `n` away from it."""
+    q = [a - d * wide / 2 - n * .1, a - d * wide / 2 + n * deep, a + d * wide / 2 + n * deep, a + d * wide / 2 - n * .1]
+    v = [(*k, z0) for k in q] + [(*k, z1) for k in q]
+    buf.add_faces(v, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (4, 5, 6, 7), (3, 2, 1, 0)], col)
+
+
+def _relief(bufs, b, p, z0, top, style, col, rnd):
+    """What stands out of a facade: stacks of balconies, piers, a canopy over the shops, a smaller storey on the roof."""
+    tall = top - z0
+    ring = np.asarray(p.exterior.simplify(.3).coords)
+    seg = np.diff(ring, axis=0)
+    ln = np.linalg.norm(seg, axis=1)
+    if tall < 6 or style == "industrial":
+        return
+    light = tuple(min(1, c * 1.06) for c in col)
+    left = 48  # pieces a building may have
+    way = rnd.random()
+    for k in np.argsort(-ln):
+        if ln[k] < (4.6 if style in ("residential", "hdb") else 7) or left <= 0:
+            break
+        d = seg[k] / ln[k]
+        n = np.array([d[1], -d[0]])
+        at = lambda t: ring[k] + d * ln[k] * t
+        if style in ("residential", "hdb") and tall >= 12:
+            m = max(1, int(ln[k] // 9.5))
+            for i in range(m):
+                standing(bufs["wall_balcony"], at((i + .5) / m), d, n, 3.6, 1.3, max(z0, 3.6 if z0 < 1 else z0), top - .4, light)
+            left -= m
+        elif style in ("tower", "office", "civic") and tall >= 9 and (style == "tower" or way < .6):
+            gap = 7.8 if style == "tower" else 6.2
+            m = max(1, int(ln[k] // gap))
+            for i in range(m + 1):
+                t = min(max(i / m, .45 / ln[k]), 1 - .45 / ln[k])
+                standing(bufs["wall_plain"], at(t), d, n, .55 if style == "tower" else .7, .45, z0, top + (.6 if style == "tower" else -.2), light)
+            left -= m + 1
+        if style in ("office", "tower") and z0 < 1 and ln[k] > 9:
+            standing(bufs["wall_plain"], at(.5), d, n, ln[k] * .82, 2, 4.3, 4.65, (.8, .8, .79))
+            left -= 1
+    if tall > 24 and p.area > 260 and roof_kind(b, p) == "flat":
+        up = p.buffer(-max(2.5, math.sqrt(p.area) * .16), join_style="mitre")
+        for q in getattr(up, "geoms", [up]):
+            if q.geom_type == "Polygon" and q.area > 40:
+                q = shapely.orient_polygons(q.simplify(.5))
+                high = top + (5 if style == "tower" else 3.2)
+                bufs["wall_plain"].add_walls(q, top, high, tuple(c * .86 for c in col))
+                bufs["roof"].add_poly(q, high, FLAT_ROOF[0])
 
 
 def _pitched(roofb, walls, p, kind, eave, top, col, wall_col):
@@ -147,7 +198,7 @@ def _dome(roofb, p, eave, top, col, steps=6):
     roofb.add_faces(verts, faces, col)
 
 
-def _parapet_and_plant(bufs, walls, b, p, h, wall_col, roof_col, rnd):
+def _parapet_and_plant(bufs, b, p, h, wall_col, roof_col, rnd):
     if b["h"] - b["z0"] < 6 or p.area < 80:
         return
     inner = p.buffer(-0.4, join_style="mitre")
@@ -156,7 +207,7 @@ def _parapet_and_plant(bufs, walls, b, p, h, wall_col, roof_col, rnd):
         if q.geom_type != "Polygon" or q.area < 0.5:
             continue
         q = shapely.orient_polygons(q)
-        walls.add_walls(q, h, h + 1.0, wall_col)
+        bufs["wall_plain"].add_walls(q, h, h + 1.0, wall_col)  # no windows above the roof
         bufs["roof"].add_poly(q, h + 1.0, roof_col)
     if b["s"] == "tower" or p.area < 350:
         return

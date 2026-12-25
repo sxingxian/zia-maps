@@ -28,7 +28,7 @@ from shapely.ops import substring
 import bridges
 import build
 import landmarks
-from buildings import FLAT_ROOF, PALETTE, add_building, hex_rgb, seed
+from buildings import FLAT_ROOF, PALETTE, add_building, hex_rgb, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Proj, building_style, colour,
                  min_height, parse_height, roof, windowless)
@@ -38,7 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 T = LODS["street"]["tile"]
 MARGIN = 40  # metres read past a tile's edge, so what crosses the edge meets its other half
 MIN_BUILDINGS = 5  # fewer than the plain level asks for: there is more than buildings to show
-MATERIALS = [*build.MATERIALS, "pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "wall_dark", "lamp"]
+MATERIALS = [*build.MATERIALS, "pave", "paint", "wall_corridor", "wall_gable", "wall_dark", "lamp"]
 FOOT = {"footway", "path", "cycleway", "pedestrian", "steps"}
 FOOT_WIDTH = {"footway": 2.0, "steps": 2.0, "path": 1.6, "cycleway": 2.4, "pedestrian": 5.0}
 WKB = osmium.geom.WKBFactory()
@@ -356,6 +356,13 @@ def add_block(bufs, b, p, glyphs):
             name = "wall_corridor" if slab and side[k] * corridor > .9 and ln[k] > 6 else "wall_gable" if end else "wall_hdb"
             (x0, y0), (x1, y1) = pts[k], pts[k + 1]
             bufs[name].add_faces([(x0, y0, 0), (x1, y1, 0), (x1, y1, h), (x0, y0, h)], [(0, 1, 2, 3)], accent if end else wall)
+            if name == "wall_hdb" and ln[k] > 5 and h > 12:  # stacks of balconies, with a fin between two flats
+                bays = max(1, round(ln[k] / 12))
+                along, wide = seg[k] / ln[k], ln[k] / bays
+                for i in range(bays):
+                    standing(bufs["wall_balcony"], pts[k] + along * wide * (i + .5), along, out[k], 3.4, 1.2, 3.6, h - .3, wall)
+                    if i:
+                        standing(bufs["wall_plain"], pts[k] + along * wide * i, along, out[k], .35, .9, 3.6, h + 1.1, wall)
             text = b["no"].upper()
             if end and ln[k] > 6 and all(ch in glyphs for ch in text):
                 wide = sum(glyphs[ch][0] for ch in text)
