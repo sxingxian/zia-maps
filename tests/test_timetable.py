@@ -6,7 +6,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from timetable import build, fill, fnv1a, polyline, simplify  # noqa: E402
+from timetable import build, fill, fnv1a, polyline, sign, simplify  # noqa: E402
 
 DAILY = "monday,tuesday,wednesday,thursday,friday,saturday,sunday"
 
@@ -37,7 +37,7 @@ class Timetable(unittest.TestCase):
     def test_a_small_feed(self):
         t, facts = build(feed(), box=(99, 0.8, 120, 8), today=20261225)
         self.assertEqual(t["zone"], "Asia/Kuala_Lumpur")
-        self.assertEqual([s[:2] for s in t["stops"]], [["A", "LRT Uni"], ["B", "PPUM 2"], ["C", "Pantai"]])
+        self.assertEqual([s[:2] for s in t["stops"]], [["A", "LRT Uni"], ["B", "Ppum 2"], ["C", "Pantai"]])
         self.assertEqual(t["days"], [[31, 20260101, 20271231, [20261226], [20261225]]])
         there, back = t["lines"]
         self.assertEqual((there["no"], there["to"], there["stops"]), ("T789", "Pantai", [0, 1, 2]))
@@ -54,6 +54,12 @@ class Timetable(unittest.TestCase):
     def test_over(self):
         t, facts = build(feed(), today=20280101)
         self.assertEqual((t["lines"], t["box"], facts["until"]), ([], None, 20271231))
+
+    def test_names(self):
+        self.assertEqual(sign("KL2145 HOTEL SCOTT KL SENTRAL", ""), ("Hotel Scott KL Sentral", "KL2145"))
+        self.assertEqual(sign("HAB KG. PANDAN (TIMUR)", "12"), ("Hab Kg. Pandan (Timur)", "12"))
+        self.assertEqual(sign("Opp Jalan Nanas 1", "14188"), ("Opp Jalan Nanas 1", "14188"))
+        self.assertEqual(sign("SS18", ""), ("SS18", ""))
 
     def test_parts(self):
         self.assertEqual(fill([0, None, None, 90]), [0, 30, 60, 90])

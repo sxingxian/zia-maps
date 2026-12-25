@@ -2,7 +2,7 @@
 
 The file holds everything a phone needs to show planned times without a connection:
 
-  stops   [id, name, lon, lat] with positions in 1/100,000 degree
+  stops   [id, name, lon, lat, code] with positions in 1/100,000 degree; code: what the sign says, may be empty
   days    [weekdays, from, to, added, removed]: weekdays is a bit mask, Monday = 1; dates are YYYYMMDD numbers
   lines   one for each bus number, direction and list of stops:
             no, to, route    the number, where it goes, and the feed's route id
@@ -42,6 +42,22 @@ def table(z, name):
 
 def words(s, most=80):
     return re.sub(r"[\s\x00-\x1f\x7f]+", " ", s).strip()[:most]
+
+
+SMALL = {"bas", "hub", "dan", "di", "ke", "hab", "kg", "jln", "tmn", "tkt", "sek", "opp", "the", "of", "sri", "lot", "pos", "ong", "tun", "tan", "ibu", "new"}
+
+
+def calm(s):
+    """HAB PANTAI HILLPARK -> Hab Pantai Hillpark. Short words may be initials (LRT, KL) and stay."""
+    if s != s.upper():
+        return s
+    return re.sub(r"[A-Z]+", lambda m: m[0].capitalize() if (len(m[0]) > 3 and re.search("[AEIOU]", m[0])) or m[0].lower() in SMALL else m[0], s)
+
+
+def sign(name, code):
+    """Some services write the code of the stop in front of its name: KL2145 HOTEL SCOTT"""
+    m = re.fullmatch(r"([A-Z]{1,3}\d{1,4}) +(.*\w.*)", name)
+    return (calm(m[2]), m[1]) if m else (calm(name), code)
 
 
 def seconds(s):
@@ -140,7 +156,8 @@ def build(data, box=(-180, -85, 180, 85), today=None):
         except (KeyError, ValueError):
             continue
         if box[0] <= lon <= box[2] and box[1] <= lat <= box[3]:
-            stops[s["stop_id"]] = [words(s["stop_id"], 40), words(s.get("stop_name", "")) or words(s["stop_id"], 40), round(lon * 1e5), round(lat * 1e5)]
+            name, code = sign(words(s.get("stop_name", "")) or words(s["stop_id"], 40), words(s.get("stop_code", ""), 12))
+            stops[s["stop_id"]] = [words(s["stop_id"], 40), name, round(lon * 1e5), round(lat * 1e5), code]
 
     routes = {r["route_id"]: r for r in table(z, "routes.txt") if is_bus(r.get("route_type", "3"))}
     trips = {t["trip_id"]: t for t in table(z, "trips.txt") if t["route_id"] in routes and t["service_id"] in live}
@@ -193,7 +210,7 @@ def build(data, box=(-180, -85, 180, 85), today=None):
             ids.append(tid)
         line = {
             "no": words(l["r"].get("route_short_name", ""), 12) or words(l["r"].get("route_long_name", ""), 12) or words(rid, 12),
-            "to": l["to"].most_common(1)[0][0] or stops[path[-1]][1],
+            "to": calm(l["to"].most_common(1)[0][0]) or stops[path[-1]][1],
             "route": words(rid, 40), "stops": [at[s] for s in path], "runs": [list(r) for r in runs], "trips": flat, "ids": ids,
         }
         road = roads.get(l["shape"].most_common(1)[0][0])
