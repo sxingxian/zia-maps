@@ -22,6 +22,7 @@ jobs:
     outputs:
       matrix: ${{ steps.regions.outputs.matrix }}
       code: ${{ steps.c.outputs.code }}
+      detail: ${{ steps.c.outputs.detail }}
       name: ${{ steps.c.outputs.name }}
       origin: ${{ steps.c.outputs.origin }}
       true_origin: ${{ steps.c.outputs.true_origin }}
@@ -135,6 +136,12 @@ jobs:
           done
           python pipeline/dateline.py work
           rm work/land-*.geojson
+      - name: Fetch the open data for a detailed map
+        run: |
+          mkdir -p work/detail && touch work/detail/none  # always there, so the files below are listed once
+          if [ -n "$DETAIL" ]; then pipeline/fetch_detail.sh work/detail; fi
+        env:
+          DETAIL: ${{ steps.c.outputs.detail }}
       - name: Plan regions
         id: regions
         env:
@@ -152,7 +159,7 @@ jobs:
           ogr2ogr -f "ESRI Shapefile" -nln land_polygons -nlt PROMOTE_TO_MULTI -spat $w $s $e $n work/land/land-polygons-split-4326/land_polygons.shp \
             "$from"
           (cd work/land && zip -qr ../land.zip land-polygons-split-4326) && rm -r work/land
-          (cd work && sha256sum country.osm.pbf boundary.geojson land.zip > country.sha256)
+          (cd work && sha256sum country.osm.pbf boundary.geojson land.zip detail/* > country.sha256)
           ls -la work/land.zip work/country.osm.pbf
       - name: Share the country with the region jobs
         # An artifact, not the Actions cache: the cache's 10 GB limit evicted these while
@@ -164,6 +171,7 @@ jobs:
             work/country.osm.pbf
             work/boundary.geojson
             work/land.zip
+            work/detail
             work/country.sha256
           compression-level: 0
           retention-days: 3
@@ -233,7 +241,7 @@ jobs:
         run: cd work && sha256sum -c country.sha256
       - name: Clear a bad download
         if: steps.check1.outcome != 'success'
-        run: rm -f work/country.* work/boundary.geojson work/land.zip
+        run: rm -rf work/country.* work/boundary.geojson work/land.zip work/detail
       - uses: actions/download-artifact@v4
         if: steps.check1.outcome != 'success'
         with:
@@ -245,10 +253,11 @@ jobs:
       - name: Build the job's regions in Blender
         env:
           JOB: ${{ toJson(matrix) }}
+          DETAIL: ${{ needs.prepare.outputs.detail && '--detail work/detail' }}
         run: |
           set -o pipefail
           python pipeline/job.py --job "$JOB" --origin $ORIGIN --pbf work/country.osm.pbf \
-            --boundary work/boundary.geojson --land work/land.zip -o work/build 2>&1 \
+            --boundary work/boundary.geojson --land work/land.zip $DETAIL -o work/build 2>&1 \
             | grep -v -E 'Draco is not available|MeshOptimizer|^\s*$'
       - name: Keep the failing extract for debugging
         if: failure()

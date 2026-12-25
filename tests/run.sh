@@ -62,13 +62,50 @@ trees = [tr for tile in tiles_of(f"{t}/release", "street") for tr in tile.get("t
 assert len(trees) > 100, len(trees)                               # mapped + park + street trees
 on_pitch = [tr for tr in trees if -50 < tr[0] < 70 and 700 < tr[1] < 780]
 assert not on_pitch, on_pitch[:3]                                 # open fields stay open
-assert m["attribution"].startswith("©")
+assert m["attribution"].startswith("©") and "data.gov.sg" not in m["attribution"]
 import glob, struct
 names = set()
 for g in glob.glob(f"{t}/build/tiles/street_*.glb"):  # compressed tiles keep every material name
     raw = open(g, "rb").read(); n = struct.unpack_from("<I", raw, 12)[0]
     names |= {mt["name"] for mt in json.loads(raw[20:20 + n])["materials"]}
 assert {"roof", "plant", "wall_hdb", "wall_tower"} <= names, names
+PY
+
+# The detailed street level, on the same town with a few painted lines and one known housing block.
+mkdir -p "$T/open" && $PY - "$T" $BBOX <<'PY'
+import json, sys
+t, (w, s, e, n) = sys.argv[1], map(float, sys.argv[2:])
+x0, y0, m = (w + e) / 2, (s + n) / 2, 1 / 111320
+line = lambda pts, **p: json.dumps({"type": "Feature", "properties": p, "geometry": {"type": "LineString", "coordinates": [[x0 + x * m, y0 + y * m, 0] for x, y in pts]}}) + "\n"
+open(f"{t}/open/lane.geojsonl", "w").writelines([line([(-300, -5), (300, -5)], TYP_CD="B"), line([(-300, -8), (300, -8)], TYP_CD="I"), line([(0, 0), (9, 9)], TYP_CD="NEW")])
+open(f"{t}/open/kerb.geojsonl", "w").writelines([line([(-300, -10), (300, -10)], Description="At-grade"), line([(-300, 600), (300, 600)], Description="1st level elevated")])
+open(f"{t}/open/hdb.csv", "w").write("blk_no,street,max_floor_lvl,residential,multistorey_carpark\n123A,TOA PAYOH CTRL,21,Y,N\n")
+PY
+$PY detail.py "$T/in/town.osm" --features "$T/features.json.gz" --data "$T/open" -o "$T/detail" --jobs 2 2>&1 | grep -E '^(detail|street):'
+node compress.mjs "$T/detail"
+$PY - "$T" <<'PY'
+import json, sys, glob, struct
+t = sys.argv[1]
+from detail import MATERIALS, address, digits, open_data
+from geo import Proj
+assert address("12a", "Upper Bukit Timah Road") == ("12A", "UPP BT TIMAH RD")
+marks, kerbs, blocks = open_data(f"{t}/open", Proj(103.85, 1.3))
+assert len(marks) == 3 and len(kerbs) == 1, "a kerb up on a flyover does not lie on the ground"
+assert set("0123456789ABCD") <= digits().keys()
+found, high = set(), 0
+for g in glob.glob(f"{t}/detail/tiles/*.glb"):
+    raw = open(g, "rb").read(); n = struct.unpack_from("<I", raw, 12)[0]; j = json.loads(raw[20:20 + n])
+    names = [x["name"] for x in j["materials"]]
+    assert set(names) <= set(MATERIALS), names
+    found |= set(names)
+    for mesh in j["meshes"]:
+        for p in mesh["primitives"]:
+            if names[p["material"]] == "wall_corridor":
+                high = max(high, j["accessors"][p["attributes"]["POSITION"]]["max"][1])
+assert {"pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "road_major", "green"} <= found, found
+assert abs(high - (3.2 + 20 * 2.8 + .6)) < .2, high  # its true 21 floors, not the map's 12
+trees = [x for f in json.load(open(f"{t}/detail/street.json"))["tiles"] for x in f.get("trees", [])]
+assert len(trees) > 100 and not [x for x in trees if -50 < x[0] < 70 and 700 < x[1] < 780], "open fields stay open"
 PY
 
 # The same town built in regions (as big countries are) must give the same tiles.

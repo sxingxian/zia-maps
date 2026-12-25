@@ -27,6 +27,7 @@ def mirror(path):  # OpenStreetMap France spells some paths differently; "mirror
 
 
 print("mirror=" + " ".join([c.get("mirror") or mirror(sources[0]), *map(mirror, sources[1:])]))
+print(f"detail={'yes' if c.get('detail') else ''}")  # street tiles by detail.py
 print(f"bbox={w} {s} {e} {n}")
 # East of 180: the country crosses the date line, and is built turned half way round (dateline.py)
 lon, lat = (w + e) / 2, (s + n) / 2
