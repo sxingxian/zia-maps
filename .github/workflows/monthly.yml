@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "0 18 2 * *" # 02:00 Singapore time on the 3rd
   workflow_dispatch:
+    inputs:
+      skip:
+        description: "Countries to leave out, with spaces between"
+        default: ""
 permissions:
   contents: read
   actions: write # start the per-country runs
@@ -14,7 +18,13 @@ jobs:
       - uses: actions/checkout@v4
       - env:
           GH_TOKEN: ${{ github.token }}
+          SKIP: ${{ inputs.skip }}
         run: |
-          for code in $(python3 -c "import json; print(' '.join(c['code'] for c in json.load(open('countries.json'))['countries']))"); do
-            gh workflow run build-packs.yml --ref "$GITHUB_REF_NAME" -f country="$code"
-          done
+          # Four lines, each building one country after the other: all at once would keep every other build of
+          # this account waiting for days.
+          python3 -c "
+          import json, os
+          codes = [c['code'] for c in json.load(open('countries.json'))['countries'] if c['code'] not in os.environ['SKIP'].split()]
+          codes.sort(key=lambda c: c not in ('SG', 'MY'))
+          for n in range(min(4, len(codes))): print(*codes[n::4])" |
+            while read -r code rest; do gh workflow run build-packs.yml --ref "$GITHUB_REF_NAME" -f country="$code" -f then="$rest"; done
