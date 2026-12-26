@@ -26,5 +26,8 @@
   },
   "GB": {
     "attribution": "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019"
+  },
+  "TW": {
+    "attribution": "Taipei City Public Transportation Office and New Taipei City Transportation Bureau (Open Government Data License, version 1.0)"
   }
 }

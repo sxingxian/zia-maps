@@ -9,7 +9,7 @@ on:
       code:
         description: Only this country, and a new release at once
         type: choice
-        options: ['', MY, HK, GB]
+        options: ['', MY, HK, GB, TW]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false # one country must not stop another
       matrix:
-        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK", "GB"]') }}
+        code: ${{ fromJSON(inputs.code && format('["{0}"]', inputs.code) || '["MY", "HK", "GB", "TW"]') }}
     concurrency: bus-timetables-${{ matrix.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -44,6 +44,7 @@ jobs:
           case "$CODE" in
             HK) python3 bus/hongkong.py prev out ;;
             GB) python3 bus/london.py prev out ;;
+            TW) python3 bus/taipei.py prev out ;;
             *) python3 bus/publish.py "$CODE" zips prev out ;;
           esac | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # stops when the first part of a pipe fails

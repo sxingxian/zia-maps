@@ -178,19 +178,22 @@ def enough(made, before):
     return all(count(made, co) > 0 and (not before or count(made, co) * 2 > count(before, co)) for co in "KCN")
 
 
-def main(code, make, enough):
+def main(code, make, enough, server=None):
+    """server: the name of a second file that make() returns, which only our server reads"""
     prev, out = map(pathlib.Path, sys.argv[1:])
     file = f"{code.lower()}.json"
     today = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
     read = lambda name: json.loads((prev / name).read_text()) if (prev / name).exists() else None
     now = due({"areas": []}, read("index.json"), today)
     if now:  # hundreds of questions or more, so only when it is time
-        t = make()
+        t, second = make() if server else (make(), None)
         if not enough(t, read(file)):
             raise SystemExit("too much is missing: nothing is published")
         text = json.dumps(t, ensure_ascii=False, separators=(",", ":"))
         out.mkdir(parents=True, exist_ok=True)
         (out / file).write_text(text)
+        if server:
+            (out / server).write_text(json.dumps(second, ensure_ascii=False, separators=(",", ":")))
         area = {"name": code.lower(), "file": file, "box": t["box"], "until": t["until"], "live": False, "times": True, "bytes": len(text.encode())}
         attribution = json.loads((pathlib.Path(__file__).parent / "feeds.json").read_text())[code]["attribution"]
         (out / "index.json").write_text(json.dumps({"format": 1, "made": today, "attribution": attribution, "areas": [area]}, separators=(",", ":")))
