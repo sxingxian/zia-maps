@@ -125,7 +125,7 @@ jobs:
           osmium tags-filter work/src.osm.pbf "r/ISO3166-1=$CODE" "r/ISO3166-1:alpha2=$CODE" "r/admin_level=4" -o work/rel.osm.pbf
           osmium export work/rel.osm.pbf --geometry-types=polygon -o work/rel.geojson
           # Natural Earth admin-1 (public domain) fills any state whose border is outside the extract.
-          curl -fsSL --retry 3 -o work/ne1.geojson \
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 30 -o work/ne1.geojson \
             https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson
           python pipeline/boundary.py work/rel.geojson --code "$CODE" --fallback work/ne1.geojson -o work/boundary.geojson
           osmium extract -p work/boundary.geojson --strategy smart -o work/country.osm.pbf work/src.osm.pbf
