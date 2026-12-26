@@ -8,6 +8,8 @@ import numpy as np
 import shapely
 from shapely.geometry import Point
 
+# from afar a crown is one dark bowl, so it gets a lighter colour there
+CROWN_FAR = (.72, .50, .63)
 STEEL, WHITE, STEM, CROWN, GLASS = (.80, .81, .82), (.90, .91, .91), (.34, .46, .28), (.52, .30, .46), (.50, .66, .70)
 
 
@@ -72,11 +74,11 @@ def planted_tower(bufs, c, r, h, crown, far=False):
     rings = [(0, r * 1.25), (h * .12, r), (h * .62, r * .8), (h * .74, r * .95)]
     for (z0, r0), (z1, r1) in zip(rings, rings[1:]):
         buf.add_faces([*[(*(c + q * r0), z0) for q in dirs], *[(*(c + q * r1), z1) for q in dirs]],
-                      [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], STEM)
+                      [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], tuple(k * 1.3 for k in STEM) if far else STEM)
     if far:  # the crown as one bowl
-        dim = tuple(k * .7 for k in CROWN)
+        dim = tuple(k * .8 for k in CROWN_FAR)
         low, high = [(*(c + q * r * .85), h * .6) for q in dirs], [(*(c + q * crown), h) for q in dirs]
-        lit.add_faces([*low, *high], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], CROWN)
+        lit.add_faces([*low, *high], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], CROWN_FAR)
         lit.add_faces([*high, (*c, h * .84)], [(k, (k + 1) % n, n) for k in range(n)], dim)
         return
     # branches: they leave the trunk, bend outward and meet a rim

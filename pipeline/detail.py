@@ -6,15 +6,16 @@ The features are what extract.py wrote for the part to build; this writes out/ti
 in place of build.py's street level. DATA holds what fetch_detail.sh fetched from data.gov.sg:
   lane.geojsonl  every painted line on the roads (LTA)     kerb.geojsonl  every kerb (LTA)
   hdb.csv        floors and use of every public housing block (HDB)
+  carpark.geojsonl  outlines of the car parks of public housing (HDB)
 
 On top of the plain street level: roads as wide as their lanes, painted lines, kerbs, pavements, zebra crossings,
-car parks, covered walkways, courts, pools, playgrounds and lawns, and housing blocks with their true floors,
+car parks with their bays (carparks.py), covered walkways, courts, pools, playgrounds and lawns, and housing blocks with their true floors,
 corridors, void decks, roof tanks and block numbers. Flyovers, bridges, ramps and railway viaducts are raised
 (bridges.py), and big wheels, planted towers and glass domes get a shape (landmarks.py). New material names, all with a colour per vertex unless noted:
   pave (no colour), paint (anything flat and coloured), wall_corridor, wall_gable, wall_plain, wall_dark.
 
 Filled in by us, because no open data has it: wall colours nobody mapped, which side of a block the corridor is on,
-grass on open ground in estates, and where most trees stand.
+grass on open ground in estates, where most trees stand, and the single bays of car parks.
 """
 import argparse, csv, gzip, json, logging, math, multiprocessing, os, random, re, time
 
@@ -27,6 +28,7 @@ from shapely.ops import substring
 
 import bridges
 import build
+import carparks
 import landmarks
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
@@ -151,7 +153,7 @@ class Reader(osmium.SimpleHandler):
         bridge = t.get("bridge", "no") not in ("no", "boardwalk", "low_water_crossing")
         layer = int(t.get("layer")) if t.get("layer", "").isdigit() else 0
         self.roads.append((g, {"g": g, "bridge": bridge, "layer": max(1, layer) if bridge else 0, "steps": c == "steps",
-                               "foot": c in FOOT, "major": c in MAJOR, "c": c, "w": width, "crossing": t.get("footway") == "crossing",
+                               "foot": c in FOOT, "major": c in MAJOR, "c": c, "w": width, "aisle": t.get("service") == "parking_aisle", "crossing": t.get("footway") == "crossing",
                                "roof": c in FOOT and t.get("covered") == "yes" and t.get("bridge") is None and t.get("level") is None}))
 
     def area(self, a):
@@ -211,7 +213,7 @@ class Reader(osmium.SimpleHandler):
         known = self.blocks.get(address(t.get("addr:housenumber", ""), t.get("addr:street", ""))) if whole else None
         if known and known["residential"] == "Y" and known["max_floor_lvl"].isdigit():
             rec |= {"s": "block", "h": DECK + (int(known["max_floor_lvl"]) - 1) * FLOOR + .6, "z0": 0, "no": t["addr:housenumber"]}
-        elif known and known["multistorey_carpark"] == "Y" or t.get("parking") == "multi-storey" and whole:
+        elif whole and (known and known["multistorey_carpark"] == "Y" or carparks.decked(t, g.area)):
             rec |= {"s": "carpark", "z0": 0}
         rec["h"] = round(rec["h"], 1)
         rec["z0"] = round(max(min(rec["z0"], rec["h"] - 1), 0), 1)
@@ -219,7 +221,7 @@ class Reader(osmium.SimpleHandler):
 
 
 def open_data(folder, proj):
-    """LTA's painted lines and kerbs as [(line, code)], and HDB's blocks by address."""
+    """LTA's painted lines and kerbs as [(line, code)], HDB's blocks by address and the outlines of its car parks."""
     def lines(name):
         for row in open(os.path.join(folder, name), encoding="utf-8"):
             f = json.loads(row.strip("\x1e\n ") or "{}")
@@ -234,7 +236,7 @@ def open_data(folder, proj):
     kerbs = [(g, None) for g, p in lines("kerb.geojsonl") if not re.search("elevated|depressed", p.get("Description") or p.get("LVL_NUM") or "")]
     with open(os.path.join(folder, "hdb.csv"), encoding="utf-8-sig") as f:
         blocks = {address(r["blk_no"], r["street"]): r for r in csv.DictReader(f)}
-    return marks, kerbs, blocks
+    return marks, kerbs, blocks, [g for g, _ in lines("carpark.geojsonl")]
 
 
 # --- small shapes ---
@@ -378,7 +380,15 @@ def add_carpark(bufs, b, p):
             q = shapely.orient_polygons(q)
             bufs["wall_plain"].add_poly(q, z + 1, wall)
             bufs["wall_plain"].add_poly(q, z - .35, wall, down=True)
-    bufs["roof"].add_poly(p, floors * 2.9, FLAT_ROOF[0])
+    top = floors * 2.9
+    bufs["roof"].add_poly(p, top, FLAT_ROOF[0])
+    # the top deck: lanes along the building with bays on both sides
+    middle, d, length, width = frame(p)
+    n = max(1, int(width // 16))
+    lanes = [LineString((c - d * length / 2, c + d * length / 2)) for c in (middle + left(d) * width * ((k + .5) / n - .5) for k in range(n))]
+    for row in carparks.bays(lanes, inner, Polygon()):
+        for line in carparks.lines(row):
+            strip(bufs["paint"], LineString(line), .14, top + .06, WHITE)
 
 
 # --- the ground ---
@@ -433,7 +443,7 @@ class Country:
         self.features = f = json.load(gzip.open(a.features, "rt"))
         self.out = a.out
         proj = Proj(*f["origin"])
-        marks, kerbs, blocks = open_data(a.data, proj)
+        marks, kerbs, blocks, outlines = open_data(a.data, proj)
         r = Reader(proj, blocks)
         r.apply_file(a.pbf, locations=True)
         found = []
@@ -467,6 +477,17 @@ class Country:
         self.tracks, self.outlines = Layer(self.tracks), Layer([(g, None) for g in r.outlines])
         self.roads, self.paths = Layer(down[False]), Layer(down[True])
         self.decks = bridges.Decks(up[False] + up[True] + high_rails)
+        # Only what is near the part to build
+        part = box(*(self.features.get("tiles_m") or self.features["bbox_m"])).buffer(200)
+        service = [(g, w) for g, w in down[False] if w["c"] == "service" and g.intersects(part)]
+        parks, self.bays = carparks.lay_out(
+            [g for g, w in service if w["aisle"]], [g for g, w in service if not w["aisle"]],
+            [g for g, _ in r.areas["park"] if g.intersects(part)], [g for g in outlines if g.intersects(part)],
+            shapely.union_all([p for p, rec in self.buildings.items if rec["z0"] < 3]),
+            shapely.union_all([g.buffer(w["w"] / 2 + 1.5) for g, w in down[False] if w["c"] != "service"]),
+            shapely.union_all([g.buffer(w["w"] / 2) for g, w in down[True]]))
+        self.areas["park"] = Layer([(p, None) for p in as_polys(parks)])
+        self.bays = Layer([(LineString(c), None) for row in self.bays for c in carparks.lines(row)])
         self.busy = shapely.union_all([*[g.buffer(w["w"] / 2) for g, w in down[False] if self.decks.tree.query(g, predicate="dwithin", distance=20).size],
                                        *[g.buffer(2.5) for g, _ in self.tracks.items]])
         shapely.prepare(self.busy)
@@ -545,6 +566,9 @@ class Country:
             else:
                 w, col = SOLID.get(code, (.15, WHITE))
                 strip(paint, g, w, Z["paint"], col)
+        for g, _ in self.bays.near(tb):
+            if mine(g):
+                strip(paint, g.simplify(.06), .15, Z["paint"], WHITE)
         for g, (code, n) in self.high_marks.near(tb):
             if mine(g):
                 width, col = DASHED[code][2:] if code in DASHED else SOLID.get(code, (.15, WHITE))
