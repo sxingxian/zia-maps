@@ -91,7 +91,7 @@ format, and a timetable that fails is replaced by the one of the release before.
 (CC BY 4.0), which takes 4 calls a minute.
 
 Hong Kong and London tell the times stop by stop: `bus/hongkong.py` and `bus/london.py` collect their stops and lines,
-and the app asks for the times. London (TfL) answers 50 questions a minute without a key, so its file takes some 15 minutes.
+and the app asks for the times. Hong Kong's green minibuses ("GMB-1") and MTR buses are in its file too. London (TfL) answers 50 questions a minute without a key, so its file takes some 15 minutes.
 For Taipei and New Taipei `bus/taipei.py` does the same, and adds `at.json`, with which our server finds a stop in the
 times that the two cities publish in one piece.
 
