@@ -14,12 +14,14 @@ get() { # dataset, file. The service allows few requests a minute without a key,
 get d_fa71cc0c433275f4d2b0133358cc4fbf "$D/lane.geojson"  # LTA Lane Marking
 get d_45d62178079823aea49a2a7d3d7803c7 "$D/kerb.geojson"  # LTA Kerb Line
 get d_17f5382f26140b1fdae0ba2ef6239d2f "$D/hdb.csv"       # HDB Property Information
+get d_7e8ecc485c30c0f22eb323f02b9075f1 "$D/carpark.geojson"  # HDB Car Parks Outlines
 # one feature a line, so a big file need not be held in memory
 ogr2ogr -f GeoJSONSeq -select TYP_CD -lco COORDINATE_PRECISION=7 "$D/lane.geojsonl" "$D/lane.geojson"
 ogr2ogr -f GeoJSONSeq -select Description -lco COORDINATE_PRECISION=7 "$D/kerb.geojsonl" "$D/kerb.geojson"
-rm "$D/lane.geojson" "$D/kerb.geojson"
+ogr2ogr -f GeoJSONSeq -select OBJECTID -lco COORDINATE_PRECISION=7 "$D/carpark.geojsonl" "$D/carpark.geojson"
+rm "$D/lane.geojson" "$D/kerb.geojson" "$D/carpark.geojson"
 # a cut-short or changed file must stop the build, not make an empty map
-lanes=$(wc -l < "$D/lane.geojsonl"); kerbs=$(wc -l < "$D/kerb.geojsonl"); blocks=$(wc -l < "$D/hdb.csv")
-echo "$lanes painted lines, $kerbs kerbs, $blocks blocks"
-[ "$lanes" -gt 200000 ] && [ "$kerbs" -gt 100000 ] && [ "$blocks" -gt 10000 ]
+lanes=$(wc -l < "$D/lane.geojsonl"); kerbs=$(wc -l < "$D/kerb.geojsonl"); blocks=$(wc -l < "$D/hdb.csv"); parks=$(wc -l < "$D/carpark.geojsonl")
+echo "$lanes painted lines, $kerbs kerbs, $blocks blocks, $parks car park outlines"
+[ "$lanes" -gt 200000 ] && [ "$kerbs" -gt 100000 ] && [ "$blocks" -gt 10000 ] && [ "$parks" -gt 20000 ]
 head -1 "$D/hdb.csv" | grep -q "blk_no,street,max_floor_lvl"

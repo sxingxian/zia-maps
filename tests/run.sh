@@ -81,6 +81,7 @@ x0, y0, m = (w + e) / 2, (s + n) / 2, 1 / 111320
 line = lambda pts, **p: json.dumps({"type": "Feature", "properties": p, "geometry": {"type": "LineString", "coordinates": [[x0 + x * m, y0 + y * m, 0] for x, y in pts]}}) + "\n"
 open(f"{t}/open/lane.geojsonl", "w").writelines([line([(-300, -5), (300, -5)], TYP_CD="B"), line([(-300, -8), (300, -8)], TYP_CD="I"), line([(0, 0), (9, 9)], TYP_CD="NEW")])
 open(f"{t}/open/kerb.geojsonl", "w").writelines([line([(-300, -10), (300, -10)], Description="At-grade"), line([(-300, 600), (300, 600)], Description="1st level elevated")])
+open(f"{t}/open/carpark.geojsonl", "w").write(line([(0, 0), (9, 9)], OBJECTID=1))
 open(f"{t}/open/hdb.csv", "w").write("blk_no,street,max_floor_lvl,residential,multistorey_carpark\n123A,TOA PAYOH CTRL,21,Y,N\n")
 PY
 $PY detail.py "$T/in/town.osm" --features "$T/features.json.gz" --data "$T/open" -o "$T/detail" --jobs 2 2>&1 | grep -E '^(detail|street):'
@@ -91,7 +92,8 @@ t = sys.argv[1]
 from detail import MATERIALS, address, digits, open_data
 from geo import Proj
 assert address("12a", "Upper Bukit Timah Road") == ("12A", "UPP BT TIMAH RD")
-marks, kerbs, blocks = open_data(f"{t}/open", Proj(103.85, 1.3))
+marks, kerbs, blocks, outlines = open_data(f"{t}/open", Proj(103.85, 1.3))
+assert len(outlines) == 1
 assert len(marks) == 3 and len(kerbs) == 1, "a kerb up on a flyover does not lie on the ground"
 assert set("0123456789ABCD") <= digits().keys()
 found, high = set(), 0
