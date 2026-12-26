@@ -28,4 +28,5 @@ for wait in 0 120 300 600 1200 1800; do
 done
 ls "$t"/*.osm.pbf > /dev/null # nothing came: stop
 osmium merge "$t"/*.osm.pbf -o "$t/all.pbf"
-osmium extract -b "$box" --strategy smart -S types=multipolygon,boundary "$t/all.pbf" -o "$out"
+osmium time-filter "$t/all.pbf" -o "$t/now.pbf" # two extracts of different days hold a changed thing twice: the newer one counts
+osmium extract -b "$box" --strategy smart -S types=multipolygon,boundary "$t/now.pbf" -o "$out"

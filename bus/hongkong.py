@@ -5,9 +5,14 @@
 Hong Kong publishes no timetable but tells when the next buses come, stop by stop. So this file holds only stops and
 lines (the format of timetable.py, without trips), and the app asks for the times: "times" in index.json.
 
-Three companies: KMB and Long Win (K), Citybus (C), New Lantao Bus (N). Each numbers stops its own way. A stop that
-two of them share becomes one, with both ids: "K18492910339410B1+C001027".
+Five services: KMB and Long Win (K), Citybus (C), New Lantao Bus (N), the green minibuses (G) and the buses of MTR (M).
+Each numbers stops its own way. A stop that some of them share becomes one, with all ids: "K18492910339410B1+C001027".
+MTR has a sign for each of its lines at a stop, which are one id here: "MK12-U010.K14-D030".
+
+Minibus 1 is not bus 1, so minibuses are called "GMB-1" (green minibus).
 """
+import csv
+import io
 import json
 import math
 import os
@@ -17,7 +22,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -26,22 +31,26 @@ from publish import due
 KMB = "https://data.etabus.gov.hk/v1/transport/kmb"
 CTB = "https://rt.data.gov.hk/v2/transport/citybus"
 NLB = "https://rt.data.gov.hk/v2/transport/nlb"
+GMB = "https://static.data.gov.hk/td/routes-fares-geojson/JSON_GMB.json"  # all in one; the service that tells the times refuses who asks for each stop
+MTR = "https://opendata.mtr.com.hk/data"
+COMPANIES = "KCNGM"  # the first of them at a stop gives it its name and place
 BOX = [113.8, 22.1, 114.5, 22.6]
 SAME = 25  # metres between the signs of two companies at one stop
 SHARED = 120  # and on a line that both of them run, where the lists of stops tell more than the distance
 AT_ONCE = 6
+LONGEST = 60  # letters of a name
 MOST = 32 * 1024 * 1024
 AS_IS = {"MTR", "HK", "HKU", "HKUST", "CUHK", "YMCA", "YWCA", "HSBC", "HZMB", "II", "III", "IV", "TVB", "KMB", "BBI", "PTI", "ICC", "IFC"}
 
 
-def get(url):
+def get(url, read=lambda body: json.loads(body.decode("utf-8-sig"))):
     for wait in (2, 10, 40, None):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "bus-stops-builder/1.0"}), timeout=60) as r:
                 body = r.read(MOST + 1)
             if len(body) > MOST:
                 raise ValueError("answer too big")
-            return json.loads(body)
+            return read(body)
         except (OSError, ValueError) as e:
             if wait is None or (isinstance(e, urllib.error.HTTPError) and e.code in (404, 422)):
                 raise
@@ -57,7 +66,54 @@ def nice(name):
     return re.sub(r"\(?[^()]+", part, " ".join(re.sub(r"(?<=\w)\(", " (", name).split()))  # what is in brackets on its own: "(GTC)" stays
 
 
-def fetch(get=get):
+def sheet(url):
+    return get(url, lambda body: list(csv.DictReader(io.StringIO(body.decode("utf-8-sig")))))
+
+
+def minibus_name(names):
+    """Each line has its own name for a stop: the one most use. "CHI SHIN STREET, near Fire Station" -> "Chi Shin Street, near Fire Station"."""
+    name = ", ".join(nice(p) for p in max(sorted(names), key=names.get).split(","))
+    return name if len(name) <= LONGEST else name[:LONGEST].rsplit(" ", 1)[0].rstrip(" ,(")
+
+
+def minibuses(get):
+    """The key is what the service that tells the times calls a line: "<route>:<way>"."""
+    names, stops, ways = defaultdict(Counter), {}, defaultdict(list)
+    for f in get(GMB)["features"]:
+        p, (lon, lat) = f["properties"], f["geometry"]["coordinates"]
+        i = f"G{p['stopId']}"
+        names[i][p["stopNameE"] or p["stopNameC"]] += 1
+        stops[i] = (lon, lat)
+        ways[f"GMB-{p['routeNameE']}", p["routeId"], p["routeSeq"]].append((p["stopSeq"], i))
+    return ({i: (minibus_name(names[i]), *at) for i, at in stops.items()},
+            [(no, f"G{route}:{way}", [i for _, i in sorted(at)]) for (no, route, way), at in sorted(ways.items())])
+
+
+def mtr(sheet):
+    """The key is what its answers call a line in one direction: "K76_TH"."""
+    called = {(r["REFERENCE_ID"], way): r[column] for r in sheet(f"{MTR}/mtr_bus_routes.csv") for way, column in (("O", "LINE_UP"), ("I", "LINE_DOWN"))}
+    signs, ways = {}, defaultdict(list)
+    for r in sheet(f"{MTR}/mtr_bus_stops.csv"):
+        signs[r["STATION_ID"]] = (nice(r["STATION_NAME_ENG"]), float(r["STATION_LONGITUDE"]), float(r["STATION_LATITUDE"]))
+        ways[r["ROUTE_ID"], called.get((r["REFERENCE_ID"], r["DIRECTION"]))].append((float(r["STATION_SEQNO"]), r["STATION_ID"]))
+    lines = [(no, f"M{line}", [s for _, s in sorted(at)]) for (no, line), at in ways.items() if line]
+    # the signs of one stop: they are at the same point, or a few steps apart with the same name and buses going the same way
+    way, stops = headings(signs, lines), []
+    for s in sorted({s for *_, at in lines for s in at}):
+        for stop in stops:
+            far = metres(signs[s], signs[stop[0]])
+            if far < 1 or (far <= SAME and any(signs[s][0] == signs[x][0] and same_way(way, s, x) for x in stop)):
+                stop.append(s)
+                break
+        else:
+            stops.append([s])
+    leaves = {s for *_, at in lines for s in at[:-1]}
+    # nobody gets on where a line ends, and on a round trip that sign stands beside the one where it starts
+    ids = {s: "M" + ".".join([x for x in stop if x in leaves] or stop) for stop in stops for s in stop}
+    return {ids[stop[0]]: signs[stop[0]] for stop in stops}, [(no, key, [ids[s] for s in at]) for no, key, at in lines]
+
+
+def fetch(get=get, sheet=sheet):
     """-> stops {id: (name, lon, lat)}, lines [(no, key, [stop ids])]. The key is what the server calls a line."""
     stops, lines = {}, []
     # KMB: everything in two answers
@@ -86,6 +142,9 @@ def fetch(get=get):
             for s in at:
                 stops["N" + str(s["stopId"])] = (nice(s["stopName_e"]), float(s["longitude"]), float(s["latitude"]))
             lines.append((r["routeNo"], f"N{r['routeNo']}:{r['routeId']}", ["N" + str(s["stopId"]) for s in at]))
+    for more, theirs in (minibuses(get), mtr(sheet)):
+        stops.update(more)
+        lines += theirs
     return stops, lines
 
 
@@ -104,6 +163,11 @@ def headings(stops, lines):
                 sums[s][1] += (stops[b][2] - stops[a][2]) * 111320 / far
     # where a line ends tells little when others set off from there
     return {s: (x / n, y / n) for s, (x, y) in {**arriving, **leaving}.items() if (n := math.hypot(x, y)) > 0.01}
+
+
+def same_way(way, s, t):
+    """Within 60 degrees, or not known."""
+    return s not in way or t not in way or way[s][0] * way[t][0] + way[s][1] * way[t][1] > 0.5
 
 
 def shared(stops, lines):
@@ -129,12 +193,11 @@ def together(stops, lines):
     cell = lambda s: (int(stops[s][1] * 2000), int(stops[s][2] * 2000))  # some 50 m
     for s in stops:
         grid[cell(s)].append(s)
-    fits = lambda s, t: s not in way or t not in way or way[s][0] * way[t][0] + way[s][1] * way[t][1] > 0.5  # within 60 degrees
-    pairs = [(0, far, s, t) for (s, t), far in shared(stops, lines).items() if fits(s, t)]
+    pairs = [(0, far, s, t) for (s, t), far in shared(stops, lines).items() if same_way(way, s, t)]
     for s in stops:
         x, y = cell(s)
         for t in (t for i in (-1, 0, 1) for j in (-1, 0, 1) for t in grid.get((x + i, y + j), ())):
-            if "KCN".index(t[0]) < "KCN".index(s[0]) and (far := metres(stops[s], stops[t])) <= SAME and fits(s, t):
+            if COMPANIES.index(t[0]) < COMPANIES.index(s[0]) and (far := metres(stops[s], stops[t])) <= SAME and same_way(way, s, t):
                 pairs.append((1, far, s, t))
     root, has = {}, defaultdict(set)
     for *_, s, t in sorted(pairs):  # shared lines first, then the nearest; one sign of each company at a stop
@@ -157,7 +220,7 @@ def build(stops, lines, box=BOX):
         ids[root.get(s, s)].append(s)
     order = sorted(ids)
     number = {s: i for i, r in enumerate(order) for s in ids[r]}
-    out = [["+".join(sorted(ids[r], key=lambda s: ("KCN".index(s[0]), s))), *stops[r], ""] for r in order]
+    out = [["+".join(sorted(ids[r], key=lambda s: (COMPANIES.index(s[0]), s))), *stops[r], ""] for r in order]
     return table("Asia/Hong_Kong", out, [(no, key, [number[s] for s in at]) for no, key, at in lines])
 
 
@@ -173,9 +236,9 @@ def table(zone, stops, lines):
 
 
 def enough(made, before):
-    """Each company must be there, and none may have lost half of its lines since the release before."""
+    """Each company must be there, and none may have lost half of its lines since the release before, if it was in that."""
     count = lambda t, co: sum(line["route"][0] == co for line in t["lines"])
-    return all(count(made, co) > 0 and (not before or count(made, co) * 2 > count(before, co)) for co in "KCN")
+    return all(count(made, co) > 0 and (not before or count(made, co) * 2 > count(before, co)) for co in COMPANIES)
 
 
 def main(code, make, enough, server=None):
