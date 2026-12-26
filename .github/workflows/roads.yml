@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false # one area must not stop another
       matrix:
-        code: [SG]
+        code: [SG, MY, MY-EA]
     concurrency: roads-${{ matrix.code }}-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -64,5 +64,5 @@ jobs:
           fi
           # Phones may still be fetching the one before: keep two.
           gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
-            --jq "[.[] | select(.tagName | startswith(\"roads-$code-\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
+            --jq "[.[] | select(.tagName | test(\"^roads-$code-[0-9]\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
             while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
