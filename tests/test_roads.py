@@ -84,11 +84,11 @@ class Roads(unittest.TestCase):
         work = self.at / "work"
         (work / "tiles").mkdir(parents=True)
         build.both_names(self.pbf, work / "both.osm.pbf")
-        build.build_tiles(work / "both.osm.pbf", work)
-        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "admin": "Singapore", "check": [a, b, least, most]})
+        build.build_tiles(work / "both.osm.pbf", work, {})
+        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [[a, b, least, most]]})
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
         with self.assertRaises(SystemExit):  # the other side of the road
-            build.check(work, {"name": "Town", "admin": "Singapore", "check": [[103.801, 1.30], [103.819, 1.30], 1, 3], "right": True})
+            build.check(work, {"name": "Town", "check": [[[103.801, 1.30], [103.819, 1.30], 1, 3]], "right": True})
         with self.assertRaises(SystemExit):
             drive([103.801, 1.30], [103.819, 1.30], 5, 9)
         trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": x, "lat": 1.30} for x in (103.801, 103.819)], "costing": "auto"})
@@ -110,7 +110,7 @@ class Areas(unittest.TestCase):
         for code, a in areas.items():
             if code != "_note":
                 self.assertTrue(all((x * 4).is_integer() for x in map(float, a["box"])), code)
-                self.assertTrue(a["geofabrik"] and a["mirror"] and len(a["check"]) == 4, code)
+                self.assertTrue(a["geofabrik"] and a["mirror"] and a["check"] and all(len(c) == 4 for c in a["check"]), code)
 
 
 if __name__ == "__main__":

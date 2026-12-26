@@ -47,7 +47,7 @@ def both_names(pbf, out):
             w.add(o.replace(tags={**dict(o.tags), "name": f"{name} {english}"}) if english and only_chinese(name) else o)
 
 
-def build_tiles(pbf, work):
+def build_tiles(pbf, work, area):
     config = get_config(tile_extract="", tile_dir=str(work / "tiles"), verbose=False)
     m = config["mjolnir"]
     m["admin"] = str(work / "admins.sqlite")  # which side people drive on
@@ -59,6 +59,8 @@ def build_tiles(pbf, work):
             # A country's languages would put every road's name in each of them into what is shown and said
             with sqlite3.connect(m["admin"]) as db:
                 db.execute("update admins set default_language = null, supported_languages = null")
+                if not area.get("mixed"):  # its own list misses countries, such as Brunei
+                    db.execute("update admins set drive_on_right = ?", (int(area.get("right", False)),))
         run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
         if run.returncode:
             sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
@@ -75,18 +77,21 @@ def inside(path, box):
 
 
 def check(work, area):
-    """Drives across the area once, so that a broken build is never published."""
-    a, b, least, most = area["check"]
-    with sqlite3.connect(work / "admins.sqlite") as db:
-        sides = db.execute("select distinct drive_on_right from admins where ? in (name, name_en)", (area["admin"],)).fetchall()
-    if sides != [(int(area.get("right", False)),)]:
-        sys.exit(f"which side people drive on in {area['admin']} is wrong or not known ({sides}): nothing is published")
-    trip = valhalla.Actor(str(work / "valhalla.json")).route({
-        "locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]
-    km = trip["summary"]["length"]
-    if not least <= km <= most:
-        sys.exit(f"the drive across {area['name']} is {km} km: nothing is published")
-    return km
+    """Drives across the area, so that a broken build is never published. Returns the km of the first drive."""
+    actor, all_km = valhalla.Actor(str(work / "valhalla.json")), []
+    for a, b, least, most in area["check"]:
+        leg = actor.route({"locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]["legs"][0]
+        km = leg["summary"]["length"]
+        if not least <= km <= most:
+            sys.exit(f"the drive across {area['name']} is {km} km: nothing is published")
+        edges = actor.trace_attributes({"encoded_polyline": leg["shape"], "costing": "auto", "shape_match": "edge_walk",
+                                        "filters": {"attributes": ["edge.drive_on_right"], "action": "include"}})["edges"]
+        if {e["drive_on_right"] for e in edges} != {area.get("right", False)}:
+            with sqlite3.connect(work / "admins.sqlite") as db:
+                known = db.execute("select admin_level, name, name_en, drive_on_right from admins").fetchall()
+            sys.exit(f"the drive of {km} km in {area['name']} is on the wrong side of the road: nothing is published. Known: {known}")
+        all_km.append(km)
+    return all_km[0]
 
 
 def pack(code, files, out, limit=PACK_BYTES):
@@ -121,7 +126,7 @@ def main():
     code = a.code.lower()
 
     both_names(a.pbf, a.work / "both.osm.pbf")
-    build_tiles(a.work / "both.osm.pbf", a.work)
+    build_tiles(a.work / "both.osm.pbf", a.work, area)
     root = a.work / "tiles"
     for p in root.rglob("*.gph"):
         if not inside(p.relative_to(root), area["box"]):
