@@ -24,9 +24,14 @@ import sys
 import valhalla
 from valhalla.config import get_config
 
-from names import names
+import osmium
+from osmium.filter import KeyFilter
+from osmium.osm import mutable
+
+from names import names, only_chinese
 
 BIN = pathlib.Path(valhalla.__file__).parent / "bin"
+FAR = 10**12  # numbers no real thing on the map has
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 
 
@@ -36,19 +41,45 @@ def tile_file(code, path):
     return f"{code}_roads_{level}_{int(''.join(digits))}.gph.gz"
 
 
-def build_tiles(pbf, work):
+def both_names(pbf, out):
+    """忠孝東路 -> 忠孝東路 Zhongxiao East Road, as on the street signs: a road has one name in what is shown and said."""
+    with osmium.SimpleWriter(str(out), overwrite=True) as w:
+        for o in osmium.FileProcessor(str(pbf)).with_filter(KeyFilter("highway")).handler_for_filtered(w):
+            name, english = o.tags.get("name", ""), o.tags.get("name:en", "")
+            w.add(o.replace(tags={**dict(o.tags), "name": f"{name} {english}"}) if english and only_chinese(name) else o)
+
+
+def border(area, out):
+    """The box as a country of its own: a border that leaves the box is not whole in the cut map data, Kaohsiung's for one,
+    and where the route finder knows no country it takes people to drive on the left."""
+    w, s, e, n = area["box"]
+    tags = {"type": "boundary", "boundary": "administrative", "admin_level": "2", "name": area["name"]}
+    with osmium.SimpleWriter(str(out), overwrite=True) as f:
+        for i, xy in enumerate([(w, s), (e, s), (e, n), (w, n)], FAR):
+            f.add_node(mutable.Node(id=i, version=1, location=xy))
+        f.add_way(mutable.Way(id=FAR, version=1, nodes=[*range(FAR, FAR + 4), FAR], tags={k: tags[k] for k in ("boundary", "admin_level")}))
+        f.add_relation(mutable.Relation(id=FAR, version=1, members=[("w", FAR, "outer")], tags=tags))
+
+
+def build_tiles(pbf, work, area):
     config = get_config(tile_extract="", tile_dir=str(work / "tiles"), verbose=False)
     m = config["mjolnir"]
     m["admin"] = str(work / "admins.sqlite")  # which side people drive on
     m["include_bicycle"] = False
     m["timezone"] = ""
     (work / "valhalla.json").write_text(json.dumps(config))
-    for tool in ("valhalla_build_admins", "valhalla_build_tiles"):
+    borders = [pbf]
+    if not area.get("mixed"):
+        border(area, work / "border.osm.pbf")
+        borders.append(work / "border.osm.pbf")
+    for tool, files in (("valhalla_build_admins", borders), ("valhalla_build_tiles", [pbf])):
         if tool == "valhalla_build_tiles":
             # A country's languages would put every road's name in each of them into what is shown and said
             with sqlite3.connect(m["admin"]) as db:
                 db.execute("update admins set default_language = null, supported_languages = null")
-        run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
+                if not area.get("mixed"):  # its own list misses countries, such as Brunei
+                    db.execute("update admins set drive_on_right = ?", (int(area.get("right", False)),))
+        run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", *files], capture_output=True, text=True)
         if run.returncode:
             sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
 
@@ -64,14 +95,21 @@ def inside(path, box):
 
 
 def check(work, area):
-    """Drives across the area once, so that a broken build is never published."""
-    a, b, least, most = area["check"]
-    trip = valhalla.Actor(str(work / "valhalla.json")).route({
-        "locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]
-    km = trip["summary"]["length"]
-    if not least <= km <= most:
-        sys.exit(f"the drive across {area['name']} is {km} km: nothing is published")
-    return km
+    """Drives across the area, so that a broken build is never published. Returns the km of the first drive."""
+    actor, all_km = valhalla.Actor(str(work / "valhalla.json")), []
+    for a, b, least, most in area["check"]:
+        leg = actor.route({"locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]["legs"][0]
+        km = leg["summary"]["length"]
+        if not least <= km <= most:
+            sys.exit(f"the drive across {area['name']} is {km} km: nothing is published")
+        edges = actor.trace_attributes({"encoded_polyline": leg["shape"], "costing": "auto", "shape_match": "edge_walk",
+                                        "filters": {"attributes": ["edge.drive_on_right"], "action": "include"}})["edges"]
+        if {e["drive_on_right"] for e in edges} != {area.get("right", False)}:
+            with sqlite3.connect(work / "admins.sqlite") as db:
+                known = db.execute("select admin_level, name, name_en, drive_on_right from admins").fetchall()
+            sys.exit(f"the drive of {km} km in {area['name']} is on the wrong side of the road: nothing is published. Known: {known}")
+        all_km.append(km)
+    return all_km[0]
 
 
 def pack(code, files, out, limit=PACK_BYTES):
@@ -105,7 +143,8 @@ def main():
     (a.work / "tiles").mkdir(parents=True, exist_ok=True)
     code = a.code.lower()
 
-    build_tiles(a.pbf, a.work)
+    both_names(a.pbf, a.work / "both.osm.pbf")
+    build_tiles(a.work / "both.osm.pbf", a.work, area)
     root = a.work / "tiles"
     for p in root.rglob("*.gph"):
         if not inside(p.relative_to(root), area["box"]):
@@ -130,7 +169,7 @@ def main():
         from cryptography.hazmat.primitives.serialization import load_pem_private_key
         sig = load_pem_private_key(key.encode(), password=None).sign(body)
         (a.out / "manifest.sig").write_text(base64.b64encode(sig).decode())
-    print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places, a drive of {km:.0f} km")
+    print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places (streets with numbers: {sum(r[1] == 'n' for rows in found.values() for r in rows)}, their numbers {sum(r[6].count(';') + 1 for rows in found.values() for r in rows if r[1] == 'n')}, of them with a district {sum(r[1] == 'n' and bool(r[2]) for rows in found.values() for r in rows)}), a drive of {km:.0f} km")
 
 
 if __name__ == "__main__":

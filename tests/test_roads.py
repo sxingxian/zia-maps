@@ -12,12 +12,12 @@ from osmium.osm import mutable as m
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "roads"))
 import build
-from names import cell, names
+from names import cell, house, names, thinned
 
 BOX = [103.5, 1.0, 104.25, 1.75]
 
 
-def town(path):
+def town(path, border=True):
     """Two roads that cross, one of them one way, a school, a block of flats and a shop."""
     w = osmium.SimpleWriter(path, overwrite=True)
     at = [(103.80, 1.30), (103.81, 1.30), (103.82, 1.30), (103.81, 1.31), (103.81, 1.29),
@@ -35,7 +35,12 @@ def town(path):
     for i, xy in enumerate([(103.6, 1.2), (104.1, 1.2), (104.1, 1.5), (103.6, 1.5)], 30):
         w.add_node(m.Node(id=i, version=1, location=xy))
     w.add_way(m.Way(id=4, version=1, nodes=[30, 31, 32, 33, 30], tags={"boundary": "administrative", "admin_level": "2"}))
-    w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
+    # and one with a Chinese name
+    w.add_node(m.Node(id=40, version=1, location=(103.82, 1.31)))
+    w.add_node(m.Node(id=41, version=1, location=(103.807, 1.3005), tags={"addr:housenumber": "200", "addr:street": "忠孝東路四段", "addr:city": "臺北市", "addr:district": "大安區"}))
+    w.add_way(m.Way(id=5, version=1, nodes=[3, 40], tags={"highway": "residential", "name": "忠孝東路", "name:en": "Zhongxiao East Road"}))
+    if border:
+        w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
         "type": "boundary", "boundary": "administrative", "admin_level": "2", "name": "Singapore", "name:en": "Singapore", "ISO3166-1": "SG"}))
     w.close()
 
@@ -54,11 +59,21 @@ class Roads(unittest.TestCase):
         rows = names(self.pbf, BOX)
         self.assertEqual(list(rows), [cell(103.81, 1.30)])
         rows = {r[0]: r[1:] for r in rows[cell(103.81, 1.30)]}
-        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School"})
+        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School", "忠孝東路", "忠孝東路四段"})
+        self.assertEqual(rows["忠孝東路四段"], ["n", "臺北市大安區", 10380700, 130050, "", "200,0,0"])
         self.assertEqual(rows["Kopi Corner"], ["p", "", 10380500, 130100, "Coffee Corner"])
         self.assertEqual(rows["12A Long Road"], ["b", "310012", 10380600, 130100])
         self.assertEqual(rows["First School"][0], "p")  # once, though it is a closed way and an area
         self.assertEqual(rows["Long Road"][0], "s")
+
+    def test_house_numbers(self):
+        self.assertEqual(house({"addr:street": "忠孝東路四段", "addr:housenumber": "200之1號"}), ("忠孝東路四段", 200))
+        self.assertEqual(house({"addr:street": "中正路", "addr:housenumber": "100巷5號"}), ("中正路100巷", 5))
+        self.assertEqual(house({"addr:street": "中正路100巷", "addr:housenumber": "5"}), ("中正路100巷", 5))
+        self.assertIsNone(house({"addr:street": "中正路100巷"}))
+        self.assertIsNone(house({"addr:street": "Long Road", "addr:housenumber": "5"}))
+        row = [(n, 121.5 + n * 0.00003, 25.0) for n in range(1, 41)]  # a house each 6 m on each side
+        self.assertEqual([n for n, *_ in thinned(row)], [1, 2, 11, 12, 21, 22, 31, 32, 39, 40])
 
     def test_cell_is_valhallas_number(self):
         self.assertEqual(cell(103.85, 1.33), 526735)
@@ -76,18 +91,30 @@ class Roads(unittest.TestCase):
             part = (self.at / a["pack"]).read_bytes()[a["offset"]:a["offset"] + a["bytes"]]
             self.assertEqual((a["file"], part, a["sha256"]), (name, data, hashlib.sha256(data).hexdigest()))
 
+    def test_right_side_without_a_whole_border(self):
+        town(self.pbf, border=False)
+        work, area = self.at / "work", {"name": "Town", "box": BOX, "right": True, "check": [[[103.801, 1.30], [103.819, 1.30], 1, 3]]}
+        (work / "tiles").mkdir(parents=True)
+        build.build_tiles(self.pbf, work, area)
+        self.assertAlmostEqual(build.check(work, area), 2.0, delta=0.1)
+
     def test_tiles_give_a_way(self):
         work = self.at / "work"
         (work / "tiles").mkdir(parents=True)
-        build.build_tiles(self.pbf, work)
-        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [a, b, least, most]})
+        build.both_names(self.pbf, work / "both.osm.pbf")
+        build.build_tiles(work / "both.osm.pbf", work, {"name": "Town", "box": BOX})
+        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [[a, b, least, most]]})
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
+        with self.assertRaises(SystemExit):  # the other side of the road
+            build.check(work, {"name": "Town", "check": [[[103.801, 1.30], [103.819, 1.30], 1, 3]], "right": True})
         with self.assertRaises(SystemExit):
             drive([103.801, 1.30], [103.819, 1.30], 5, 9)
         trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": x, "lat": 1.30} for x in (103.801, 103.819)], "costing": "auto"})
         self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["Long Road"])  # in one language
+        trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": 103.82, "lat": y} for y in (1.301, 1.309)], "costing": "auto"})
+        self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["忠孝東路 Zhongxiao East Road"])
         admins = sqlite3.connect(work / "admins.sqlite").execute("select iso_code, drive_on_right from admins").fetchall()
-        self.assertEqual(admins, [("SG", 0)])
+        self.assertEqual(sorted(admins, key=str), [("SG", 0), (None, 0)])
         # as on the phone: opened gzipped
         for p in (work / "tiles").rglob("*.gph"):
             pathlib.Path(f"{p}.gz").write_bytes(gzip.compress(p.read_bytes(), mtime=0))
@@ -101,7 +128,7 @@ class Areas(unittest.TestCase):
         for code, a in areas.items():
             if code != "_note":
                 self.assertTrue(all((x * 4).is_integer() for x in map(float, a["box"])), code)
-                self.assertTrue(a["geofabrik"] and a["mirror"] and len(a["check"]) == 4, code)
+                self.assertTrue(a["geofabrik"] and a["mirror"] and a["check"] and all(len(c) == 4 for c in a["check"]), code)
 
 
 if __name__ == "__main__":
