@@ -35,6 +35,10 @@ def town(path):
     for i, xy in enumerate([(103.6, 1.2), (104.1, 1.2), (104.1, 1.5), (103.6, 1.5)], 30):
         w.add_node(m.Node(id=i, version=1, location=xy))
     w.add_way(m.Way(id=4, version=1, nodes=[30, 31, 32, 33, 30], tags={"boundary": "administrative", "admin_level": "2"}))
+    # and one with a Chinese name
+    w.add_node(m.Node(id=40, version=1, location=(103.82, 1.31)))
+    w.add_node(m.Node(id=41, version=1, location=(103.807, 1.3005), tags={"addr:housenumber": "200", "addr:street": "忠孝東路四段"}))
+    w.add_way(m.Way(id=5, version=1, nodes=[3, 40], tags={"highway": "residential", "name": "忠孝東路", "name:en": "Zhongxiao East Road"}))
     w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
         "type": "boundary", "boundary": "administrative", "admin_level": "2", "name": "Singapore", "name:en": "Singapore", "ISO3166-1": "SG"}))
     w.close()
@@ -54,7 +58,7 @@ class Roads(unittest.TestCase):
         rows = names(self.pbf, BOX)
         self.assertEqual(list(rows), [cell(103.81, 1.30)])
         rows = {r[0]: r[1:] for r in rows[cell(103.81, 1.30)]}
-        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School"})
+        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School", "忠孝東路", "忠孝東路四段200號"})
         self.assertEqual(rows["Kopi Corner"], ["p", "", 10380500, 130100, "Coffee Corner"])
         self.assertEqual(rows["12A Long Road"], ["b", "310012", 10380600, 130100])
         self.assertEqual(rows["First School"][0], "p")  # once, though it is a closed way and an area
@@ -79,13 +83,18 @@ class Roads(unittest.TestCase):
     def test_tiles_give_a_way(self):
         work = self.at / "work"
         (work / "tiles").mkdir(parents=True)
-        build.build_tiles(self.pbf, work)
-        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [a, b, least, most]})
+        build.both_names(self.pbf, work / "both.osm.pbf")
+        build.build_tiles(work / "both.osm.pbf", work)
+        drive = lambda a, b, least, most: build.check(work, {"name": "Town", "admin": "Singapore", "check": [a, b, least, most]})
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
+        with self.assertRaises(SystemExit):  # the other side of the road
+            build.check(work, {"name": "Town", "admin": "Singapore", "check": [[103.801, 1.30], [103.819, 1.30], 1, 3], "right": True})
         with self.assertRaises(SystemExit):
             drive([103.801, 1.30], [103.819, 1.30], 5, 9)
         trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": x, "lat": 1.30} for x in (103.801, 103.819)], "costing": "auto"})
         self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["Long Road"])  # in one language
+        trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": 103.82, "lat": y} for y in (1.301, 1.309)], "costing": "auto"})
+        self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["忠孝東路 Zhongxiao East Road"])
         admins = sqlite3.connect(work / "admins.sqlite").execute("select iso_code, drive_on_right from admins").fetchall()
         self.assertEqual(admins, [("SG", 0)])
         # as on the phone: opened gzipped

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false # one area must not stop another
       matrix:
-        code: [SG, MY, MY-EA]
+        code: [SG, MY, MY-EA, HK, TW]
     concurrency: roads-${{ matrix.code }}-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 120

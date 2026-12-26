@@ -24,7 +24,10 @@ import sys
 import valhalla
 from valhalla.config import get_config
 
-from names import names
+import osmium
+from osmium.filter import KeyFilter
+
+from names import names, only_chinese
 
 BIN = pathlib.Path(valhalla.__file__).parent / "bin"
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
@@ -34,6 +37,14 @@ def tile_file(code, path):
     """2/000/526/735.gph -> sg_roads_2_526735.gph.gz"""
     level, *digits = path.with_suffix("").parts
     return f"{code}_roads_{level}_{int(''.join(digits))}.gph.gz"
+
+
+def both_names(pbf, out):
+    """忠孝東路 -> 忠孝東路 Zhongxiao East Road, as on the street signs: a road has one name in what is shown and said."""
+    with osmium.SimpleWriter(str(out), overwrite=True) as w:
+        for o in osmium.FileProcessor(str(pbf)).with_filter(KeyFilter("highway")).handler_for_filtered(w):
+            name, english = o.tags.get("name", ""), o.tags.get("name:en", "")
+            w.add(o.replace(tags={**dict(o.tags), "name": f"{name} {english}"}) if english and only_chinese(name) else o)
 
 
 def build_tiles(pbf, work):
@@ -66,6 +77,10 @@ def inside(path, box):
 def check(work, area):
     """Drives across the area once, so that a broken build is never published."""
     a, b, least, most = area["check"]
+    with sqlite3.connect(work / "admins.sqlite") as db:
+        sides = db.execute("select distinct drive_on_right from admins where ? in (name, name_en)", (area["admin"],)).fetchall()
+    if sides != [(int(area.get("right", False)),)]:
+        sys.exit(f"which side people drive on in {area['admin']} is wrong or not known ({sides}): nothing is published")
     trip = valhalla.Actor(str(work / "valhalla.json")).route({
         "locations": [{"lon": x, "lat": y} for x, y in (a, b)], "costing": "auto", "units": "kilometers"})["trip"]
     km = trip["summary"]["length"]
@@ -105,7 +120,8 @@ def main():
     (a.work / "tiles").mkdir(parents=True, exist_ok=True)
     code = a.code.lower()
 
-    build_tiles(a.pbf, a.work)
+    both_names(a.pbf, a.work / "both.osm.pbf")
+    build_tiles(a.work / "both.osm.pbf", a.work)
     root = a.work / "tiles"
     for p in root.rglob("*.gph"):
         if not inside(p.relative_to(root), area["box"]):

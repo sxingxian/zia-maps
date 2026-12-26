@@ -7,6 +7,7 @@ together. lon and lat are in 1/100000 degree. `where` is the street or address, 
 kind: a = area or town, s = street, b = address or building, t = train or bus station, p = any other place
 """
 import math
+import re
 
 import osmium
 from osmium.filter import KeyFilter
@@ -35,9 +36,16 @@ def kind(t):
     return None
 
 
+def only_chinese(s):
+    """No name that someone who reads only Latin letters can use (Chinese, Japanese, Korean)"""
+    return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", s)) and not re.search(r"[A-Za-z]{2}", s)
+
+
 def address(t):
     street = t.get("addr:street") or t.get("addr:place") or ""
     number = t.get("addr:housenumber") or ""
+    if only_chinese(street) and number:  # 忠孝東路四段200號
+        return street + number + ("號" if number[-1].isdigit() else "")
     return f"{number} {street}".strip() if street else ""
 
 
