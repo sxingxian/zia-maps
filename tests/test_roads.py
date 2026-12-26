@@ -78,6 +78,11 @@ class Roads(unittest.TestCase):
         row = [(n, 121.5 + n * 0.00003, 25.0) for n in range(1, 41)]  # a house each 6 m on each side
         self.assertEqual([n for n, *_ in thinned(row)], [1, 2, 11, 12, 21, 22, 31, 32, 39, 40])
 
+    def test_signs_without_lanes(self):
+        self.assertEqual(build.as_said({"destination:ref": "none|none|none|4", "destination": "Central|Central;Aberdeen", "destination:street": "none|none"}),
+                         {"destination:ref": "4", "destination": "Central;Aberdeen"})
+        self.assertEqual(build.as_said({"destination:ref": "4;1", "name": "a|b"}), {"destination:ref": "4;1", "name": "a|b"})
+
     def test_cell_is_valhallas_number(self):
         self.assertEqual(cell(103.85, 1.33), 526735)
 
@@ -104,7 +109,7 @@ class Roads(unittest.TestCase):
     def test_tiles_give_a_way(self):
         work = self.at / "work"
         (work / "tiles").mkdir(parents=True)
-        build.both_names(self.pbf, work / "both.osm.pbf")
+        build.said_names(self.pbf, work / "both.osm.pbf")
         build.build_tiles(work / "both.osm.pbf", work, {"name": "Town", "box": BOX})
         drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [[a, b, least, most]]})
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
