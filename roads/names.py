@@ -127,7 +127,8 @@ def names(pbf, box):
             continue  # comes again as an area
         at = middle(o)
         if at and (h := house(t)) and not (t.get("name") and kind(t)):
-            district = "".join(dict.fromkeys(t.get(f"addr:{k}", "") for k in ("city", "district", "town", "suburb")))
+            parts = [*dict.fromkeys(t[k] for k in ("addr:city", "addr:district", "addr:town", "addr:suburb") if t.get(k))]
+            district = ("" if all(map(only_chinese, parts)) else " ").join(parts)  # 臺北市大安區, but 香港 Hong Kong 中西區
             if w <= at[0] < e and s <= at[1] < n:
                 # without a district: a street of that name in another town is another street
                 houses.setdefault((h[0], district or (round(at[0] * 20), round(at[1] * 20))), []).append((h[1], *at))
@@ -137,7 +138,7 @@ def names(pbf, box):
     for (street, district), its in houses.items():
         lon, lat = (sorted(h[i] for h in its)[len(its) // 2] for i in (1, 2))
         x, y = round(lon * 1e5), round(lat * 1e5)
-        out.setdefault(cell(lon, lat), []).append([street, "n", district if isinstance(district, str) else "", x, y, english.get(street, ""),
+        out.setdefault(cell(lon, lat), []).append([street, "n", district[:MOST] if isinstance(district, str) else "", x, y, english.get(street, ""),
             ";".join(f"{number},{round(a * 1e5) - x},{round(b * 1e5) - y}" for number, a, b in thinned(its))])
     for rows in out.values():
         rows.sort(key=lambda r: (r[0], r[3], r[4]))
