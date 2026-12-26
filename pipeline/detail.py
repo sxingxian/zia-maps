@@ -397,7 +397,7 @@ def add_carpark(bufs, b, p):
     middle, d, length, width = frame(p)
     n = max(1, int(width // 16))
     lanes = [LineString((c - d * length / 2, c + d * length / 2)) for c in (middle + left(d) * width * ((k + .5) / n - .5) for k in range(n))]
-    for row in carparks.bays(lanes, inner, Polygon()):
+    for row in carparks.bays(lanes, inner, []):
         for line in carparks.lines(row):
             strip(bufs["paint"], LineString(line), .14, top + .06, WHITE)
 
@@ -495,8 +495,8 @@ class Country:
             [g for g, w in service if w["aisle"]], [g for g, w in service if not w["aisle"]],
             [g for g, _ in r.areas["park"] if g.intersects(part)], [g for g in outlines if g.intersects(part)],
             shapely.union_all([p for p, rec in self.buildings.items if rec["z0"] < 3]),
-            shapely.union_all([g.buffer(w["w"] / 2 + 1.5) for g, w in down[False] if w["c"] != "service"]),
-            shapely.union_all([g.buffer(w["w"] / 2) for g, w in down[True]]))
+            [g.buffer(w["w"] / 2 + 1.5) for g, w in down[False] if w["c"] != "service"],
+            [g.buffer(w["w"] / 2) for g, w in down[True]])
         self.areas["park"] = Layer([(p, None) for p in as_polys(parks)])
         self.bays = Layer([(LineString(c), None) for row in self.bays for c in carparks.lines(row)])
         self.busy = shapely.union_all([*[g.buffer(w["w"] / 2) for g, w in down[False] if self.decks.tree.query(g, predicate="dwithin", distance=20).size],
