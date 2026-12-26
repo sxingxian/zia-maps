@@ -5,6 +5,9 @@ names(pbf, box) -> {cell: [[name, kind, where, lon, lat, other name], ...]}
 A cell is a quarter degree, named by Valhalla's number for its small tile, so that roads and names of a spot go
 together. lon and lat are in 1/100000 degree. `where` is the street or address, for telling two of the same name apart.
 kind: a = area or town, s = street, b = address or building, t = train or bus station, p = any other place
+n = a street with a Chinese name and its house numbers, as Taiwan has every house on the map, millions of them: one row
+for each street of a district, [name, "n", district, lon, lat, English name, "200,12,-5;204,40,-6"], each number with how
+far it is from lon and lat. Of the houses on one side only one in about 25 m is there; the phone takes the closest.
 """
 import math
 import re
@@ -18,6 +21,7 @@ TOWNS = {"city", "town", "village", "suburb", "neighbourhood", "quarter", "hamle
 STATIONS = {"station", "halt", "subway_entrance"}
 FAR = 0.01  # degrees, about 1 km: streets of one name further apart than this are two streets
 MOST = 80  # letters
+APART = 0.00025  # degrees, about 25 m
 
 
 def cell(lon, lat):
@@ -41,9 +45,19 @@ def only_chinese(s):
     return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", s)) and not re.search(r"[A-Za-z]{2}", s)
 
 
+def street_and_number(t):
+    return t.get("addr:street") or t.get("addr:place") or "", t.get("addr:housenumber") or ""
+
+
+def house(t):
+    """(忠孝東路四段, 200) of 忠孝東路四段200之1號, and (中正路100巷, 5) whichever of the two tags holds the lane"""
+    street, number = street_and_number(t)
+    m = only_chinese(street) and re.fullmatch(r"(.*?)(\d{1,5})(?:[-之]\d+)?號?", street + number)
+    return (m[1], int(m[2])) if m and number else None
+
+
 def address(t):
-    street = t.get("addr:street") or t.get("addr:place") or ""
-    number = t.get("addr:housenumber") or ""
+    street, number = street_and_number(t)
     if only_chinese(street) and number:  # 忠孝東路四段200號
         return street + number + ("號" if number[-1].isdigit() else "")
     return f"{number} {street}".strip() if street else ""
@@ -71,9 +85,21 @@ def middle(o):
     return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
 
+def thinned(houses):
+    """One in about 25 m of the houses of each side, and always the first and the last."""
+    kept = []
+    for side in (0, 1):
+        its = sorted(h for h in set(houses) if h[0] % 2 == side)
+        for i, h in enumerate(its):
+            if i in (0, len(its) - 1) or math.hypot(h[1] - last[1], h[2] - last[2]) > APART:
+                kept.append(h)
+                last = h
+    return sorted(kept)
+
+
 def names(pbf, box):
     w, s, e, n = box
-    out, seen, streets = {}, set(), {}
+    out, seen, streets, houses, english = {}, set(), {}, {}, {}
 
     def add(row, lon, lat):
         if not (w <= lon < e and s <= lat < n):
@@ -91,6 +117,7 @@ def names(pbf, box):
         if o.is_way() and "highway" in t:
             at = middle(o)
             if at and "name" in t:
+                english.setdefault(t["name"], t.get("name:en", ""))
                 near = streets.setdefault(t["name"], [])
                 if not any(abs(at[0] - x) < FAR and abs(at[1] - y) < FAR for x, y in near):
                     near.append(at)
@@ -99,9 +126,19 @@ def names(pbf, box):
         if o.is_relation() or (o.is_way() and o.is_closed()):
             continue  # comes again as an area
         at = middle(o)
-        if at:
+        if at and (h := house(t)) and not (t.get("name") and kind(t)):
+            district = "".join(dict.fromkeys(t.get(f"addr:{k}", "") for k in ("city", "district", "town", "suburb")))
+            if w <= at[0] < e and s <= at[1] < n:
+                # without a district: a street of that name in another town is another street
+                houses.setdefault((h[0], district or (round(at[0] * 20), round(at[1] * 20))), []).append((h[1], *at))
+        elif at:
             for row in rows_of(t):
                 add(row, *at)
+    for (street, district), its in houses.items():
+        lon, lat = (sorted(h[i] for h in its)[len(its) // 2] for i in (1, 2))
+        x, y = round(lon * 1e5), round(lat * 1e5)
+        out.setdefault(cell(lon, lat), []).append([street, "n", district if isinstance(district, str) else "", x, y, english.get(street, ""),
+            ";".join(f"{number},{round(a * 1e5) - x},{round(b * 1e5) - y}" for number, a, b in thinned(its))])
     for rows in out.values():
         rows.sort(key=lambda r: (r[0], r[3], r[4]))
     return out

@@ -12,7 +12,7 @@ from osmium.osm import mutable as m
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "roads"))
 import build
-from names import cell, names
+from names import cell, house, names, thinned
 
 BOX = [103.5, 1.0, 104.25, 1.75]
 
@@ -37,7 +37,7 @@ def town(path, border=True):
     w.add_way(m.Way(id=4, version=1, nodes=[30, 31, 32, 33, 30], tags={"boundary": "administrative", "admin_level": "2"}))
     # and one with a Chinese name
     w.add_node(m.Node(id=40, version=1, location=(103.82, 1.31)))
-    w.add_node(m.Node(id=41, version=1, location=(103.807, 1.3005), tags={"addr:housenumber": "200", "addr:street": "忠孝東路四段"}))
+    w.add_node(m.Node(id=41, version=1, location=(103.807, 1.3005), tags={"addr:housenumber": "200", "addr:street": "忠孝東路四段", "addr:city": "臺北市", "addr:district": "大安區"}))
     w.add_way(m.Way(id=5, version=1, nodes=[3, 40], tags={"highway": "residential", "name": "忠孝東路", "name:en": "Zhongxiao East Road"}))
     if border:
         w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
@@ -59,11 +59,21 @@ class Roads(unittest.TestCase):
         rows = names(self.pbf, BOX)
         self.assertEqual(list(rows), [cell(103.81, 1.30)])
         rows = {r[0]: r[1:] for r in rows[cell(103.81, 1.30)]}
-        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School", "忠孝東路", "忠孝東路四段200號"})
+        self.assertEqual(set(rows), {"Kopi Corner", "12A Long Road", "Long Road", "Cross Street", "First School", "忠孝東路", "忠孝東路四段"})
+        self.assertEqual(rows["忠孝東路四段"], ["n", "臺北市大安區", 10380700, 130050, "", "200,0,0"])
         self.assertEqual(rows["Kopi Corner"], ["p", "", 10380500, 130100, "Coffee Corner"])
         self.assertEqual(rows["12A Long Road"], ["b", "310012", 10380600, 130100])
         self.assertEqual(rows["First School"][0], "p")  # once, though it is a closed way and an area
         self.assertEqual(rows["Long Road"][0], "s")
+
+    def test_house_numbers(self):
+        self.assertEqual(house({"addr:street": "忠孝東路四段", "addr:housenumber": "200之1號"}), ("忠孝東路四段", 200))
+        self.assertEqual(house({"addr:street": "中正路", "addr:housenumber": "100巷5號"}), ("中正路100巷", 5))
+        self.assertEqual(house({"addr:street": "中正路100巷", "addr:housenumber": "5"}), ("中正路100巷", 5))
+        self.assertIsNone(house({"addr:street": "中正路100巷"}))
+        self.assertIsNone(house({"addr:street": "Long Road", "addr:housenumber": "5"}))
+        row = [(n, 121.5 + n * 0.00003, 25.0) for n in range(1, 41)]  # a house each 6 m on each side
+        self.assertEqual([n for n, *_ in thinned(row)], [1, 2, 11, 12, 21, 22, 31, 32, 39, 40])
 
     def test_cell_is_valhallas_number(self):
         self.assertEqual(cell(103.85, 1.33), 526735)

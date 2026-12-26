@@ -169,7 +169,7 @@ def main():
         from cryptography.hazmat.primitives.serialization import load_pem_private_key
         sig = load_pem_private_key(key.encode(), password=None).sign(body)
         (a.out / "manifest.sig").write_text(base64.b64encode(sig).decode())
-    print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places, a drive of {km:.0f} km")
+    print(f"{a.code}: {len(files)} files, {manifest['bytes'] / 1e6:.1f} MB, of it names {sum(len(b) for n, b in files if '_names_' in n) / 1e6:.1f} MB, {sum(map(len, found.values()))} places (streets with numbers: {sum(r[1] == 'n' for rows in found.values() for r in rows)}, their numbers {sum(r[6].count(';') + 1 for rows in found.values() for r in rows if r[1] == 'n')}, of them with a district {sum(r[1] == 'n' and bool(r[2]) for rows in found.values() for r in rows)}), a drive of {km:.0f} km")
 
 
 if __name__ == "__main__":
