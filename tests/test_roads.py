@@ -17,7 +17,7 @@ from names import cell, names
 BOX = [103.5, 1.0, 104.25, 1.75]
 
 
-def town(path):
+def town(path, border=True):
     """Two roads that cross, one of them one way, a school, a block of flats and a shop."""
     w = osmium.SimpleWriter(path, overwrite=True)
     at = [(103.80, 1.30), (103.81, 1.30), (103.82, 1.30), (103.81, 1.31), (103.81, 1.29),
@@ -39,7 +39,8 @@ def town(path):
     w.add_node(m.Node(id=40, version=1, location=(103.82, 1.31)))
     w.add_node(m.Node(id=41, version=1, location=(103.807, 1.3005), tags={"addr:housenumber": "200", "addr:street": "忠孝東路四段"}))
     w.add_way(m.Way(id=5, version=1, nodes=[3, 40], tags={"highway": "residential", "name": "忠孝東路", "name:en": "Zhongxiao East Road"}))
-    w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
+    if border:
+        w.add_relation(m.Relation(id=1, version=1, members=[("w", 4, "outer")], tags={
         "type": "boundary", "boundary": "administrative", "admin_level": "2", "name": "Singapore", "name:en": "Singapore", "ISO3166-1": "SG"}))
     w.close()
 
@@ -80,11 +81,18 @@ class Roads(unittest.TestCase):
             part = (self.at / a["pack"]).read_bytes()[a["offset"]:a["offset"] + a["bytes"]]
             self.assertEqual((a["file"], part, a["sha256"]), (name, data, hashlib.sha256(data).hexdigest()))
 
+    def test_right_side_without_a_whole_border(self):
+        town(self.pbf, border=False)
+        work, area = self.at / "work", {"name": "Town", "box": BOX, "right": True, "check": [[[103.801, 1.30], [103.819, 1.30], 1, 3]]}
+        (work / "tiles").mkdir(parents=True)
+        build.build_tiles(self.pbf, work, area)
+        self.assertAlmostEqual(build.check(work, area), 2.0, delta=0.1)
+
     def test_tiles_give_a_way(self):
         work = self.at / "work"
         (work / "tiles").mkdir(parents=True)
         build.both_names(self.pbf, work / "both.osm.pbf")
-        build.build_tiles(work / "both.osm.pbf", work, {})
+        build.build_tiles(work / "both.osm.pbf", work, {"name": "Town", "box": BOX})
         drive = lambda a, b, least, most: build.check(work, {"name": "Town", "check": [[a, b, least, most]]})
         self.assertAlmostEqual(drive([103.801, 1.30], [103.819, 1.30], 1, 3), 2.0, delta=0.1)
         with self.assertRaises(SystemExit):  # the other side of the road
@@ -96,7 +104,7 @@ class Roads(unittest.TestCase):
         trip = build.valhalla.Actor(str(work / "valhalla.json")).route({"locations": [{"lon": 103.82, "lat": y} for y in (1.301, 1.309)], "costing": "auto"})
         self.assertEqual(trip["trip"]["legs"][0]["maneuvers"][0]["street_names"], ["忠孝東路 Zhongxiao East Road"])
         admins = sqlite3.connect(work / "admins.sqlite").execute("select iso_code, drive_on_right from admins").fetchall()
-        self.assertEqual(admins, [("SG", 0)])
+        self.assertEqual(sorted(admins, key=str), [("SG", 0), (None, 0)])
         # as on the phone: opened gzipped
         for p in (work / "tiles").rglob("*.gph"):
             pathlib.Path(f"{p}.gz").write_bytes(gzip.compress(p.read_bytes(), mtime=0))

@@ -26,10 +26,12 @@ from valhalla.config import get_config
 
 import osmium
 from osmium.filter import KeyFilter
+from osmium.osm import mutable
 
 from names import names, only_chinese
 
 BIN = pathlib.Path(valhalla.__file__).parent / "bin"
+FAR = 10**12  # numbers no real thing on the map has
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 
 
@@ -47,6 +49,18 @@ def both_names(pbf, out):
             w.add(o.replace(tags={**dict(o.tags), "name": f"{name} {english}"}) if english and only_chinese(name) else o)
 
 
+def border(area, out):
+    """The box as a country of its own: a border that leaves the box is not whole in the cut map data, Kaohsiung's for one,
+    and where the route finder knows no country it takes people to drive on the left."""
+    w, s, e, n = area["box"]
+    tags = {"type": "boundary", "boundary": "administrative", "admin_level": "2", "name": area["name"]}
+    with osmium.SimpleWriter(str(out), overwrite=True) as f:
+        for i, xy in enumerate([(w, s), (e, s), (e, n), (w, n)], FAR):
+            f.add_node(mutable.Node(id=i, version=1, location=xy))
+        f.add_way(mutable.Way(id=FAR, version=1, nodes=[*range(FAR, FAR + 4), FAR], tags={k: tags[k] for k in ("boundary", "admin_level")}))
+        f.add_relation(mutable.Relation(id=FAR, version=1, members=[("w", FAR, "outer")], tags=tags))
+
+
 def build_tiles(pbf, work, area):
     config = get_config(tile_extract="", tile_dir=str(work / "tiles"), verbose=False)
     m = config["mjolnir"]
@@ -54,14 +68,18 @@ def build_tiles(pbf, work, area):
     m["include_bicycle"] = False
     m["timezone"] = ""
     (work / "valhalla.json").write_text(json.dumps(config))
-    for tool in ("valhalla_build_admins", "valhalla_build_tiles"):
+    borders = [pbf]
+    if not area.get("mixed"):
+        border(area, work / "border.osm.pbf")
+        borders.append(work / "border.osm.pbf")
+    for tool, files in (("valhalla_build_admins", borders), ("valhalla_build_tiles", [pbf])):
         if tool == "valhalla_build_tiles":
             # A country's languages would put every road's name in each of them into what is shown and said
             with sqlite3.connect(m["admin"]) as db:
                 db.execute("update admins set default_language = null, supported_languages = null")
                 if not area.get("mixed"):  # its own list misses countries, such as Brunei
                     db.execute("update admins set drive_on_right = ?", (int(area.get("right", False)),))
-        run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", pbf], capture_output=True, text=True)
+        run = subprocess.run([BIN / tool, "-c", work / "valhalla.json", *files], capture_output=True, text=True)
         if run.returncode:
             sys.exit(f"{tool} failed:\n{(run.stdout + run.stderr)[-4000:]}")
 
