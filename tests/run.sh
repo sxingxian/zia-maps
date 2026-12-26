@@ -83,6 +83,9 @@ open(f"{t}/open/lane.geojsonl", "w").writelines([line([(-300, -5), (300, -5)], T
 open(f"{t}/open/kerb.geojsonl", "w").writelines([line([(-300, -10), (300, -10)], Description="At-grade"), line([(-300, 600), (300, 600)], Description="1st level elevated")])
 open(f"{t}/open/carpark.geojsonl", "w").write(line([(0, 0), (9, 9)], OBJECTID=1))
 open(f"{t}/open/hdb.csv", "w").write("blk_no,street,max_floor_lvl,residential,multistorey_carpark\n123A,TOA PAYOH CTRL,21,Y,N\n")
+spot = lambda x, y, **p: json.dumps({"type": "Feature", "properties": p, "geometry": {"type": "Point", "coordinates": [x0 + x * m, y0 + y * m]}}) + "\n"
+open(f"{t}/open/busstop.geojsonl", "w").write(spot(40, 9, BUS_STOP_NUM="1"))
+open(f"{t}/open/signal.geojsonl", "w").writelines([spot(90, 9, TYP_NAM="Ground Signal", BEARG_NUM=90.0), spot(90, 9, TYP_NAM="Pedestrian Signal", BEARG_NUM=180.0)])
 PY
 $PY detail.py "$T/in/town.osm" --features "$T/features.json.gz" --data "$T/open" -o "$T/detail" --jobs 2 2>&1 | grep -E '^(detail|street):'
 node compress.mjs "$T/detail"
@@ -92,8 +95,8 @@ t = sys.argv[1]
 from detail import MATERIALS, address, digits, open_data
 from geo import Proj
 assert address("12a", "Upper Bukit Timah Road") == ("12A", "UPP BT TIMAH RD")
-marks, kerbs, blocks, outlines = open_data(f"{t}/open", Proj(103.85, 1.3))
-assert len(outlines) == 1
+marks, kerbs, blocks, outlines, stops, signals = open_data(f"{t}/open", Proj(103.85, 1.3))
+assert len(outlines) == len(stops) == 1 and [k for _, k in signals] == [("Ground Signal", 90), ("Pedestrian Signal", 180)]
 assert len(marks) == 3 and len(kerbs) == 1, "a kerb up on a flyover does not lie on the ground"
 assert set("0123456789ABCD") <= digits().keys()
 found, high = set(), 0
@@ -106,7 +109,7 @@ for g in glob.glob(f"{t}/detail/tiles/*.glb"):
         for p in mesh["primitives"]:
             if names[p["material"]] == "wall_corridor":
                 high = max(high, j["accessors"][p["attributes"]["POSITION"]]["max"][1])
-assert {"pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "road_major", "green"} <= found, found
+assert {"pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "lamp", "road_major", "green"} <= found, found
 assert abs(high - (3.2 + 20 * 2.8 + .6)) < .2, high  # its true 21 floors, not the map's 12
 trees = [x for f in json.load(open(f"{t}/detail/street.json"))["tiles"] for x in f.get("trees", [])]
 assert len(trees) > 100 and not [x for x in trees if -50 < x[0] < 70 and 700 < x[1] < 780], "open fields stay open"

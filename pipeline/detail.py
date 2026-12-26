@@ -7,15 +7,17 @@ in place of build.py's street level. DATA holds what fetch_detail.sh fetched fro
   lane.geojsonl  every painted line on the roads (LTA)     kerb.geojsonl  every kerb (LTA)
   hdb.csv        floors and use of every public housing block (HDB)
   carpark.geojsonl  outlines of the car parks of public housing (HDB)
+  busstop.geojsonl, signal.geojsonl  every bus stop and traffic signal (LTA)
 
 On top of the plain street level: roads as wide as their lanes, painted lines, kerbs, pavements, zebra crossings,
 car parks with their bays (carparks.py), covered walkways, courts, pools, playgrounds and lawns, and housing blocks with their true floors,
 corridors, void decks, roof tanks and block numbers. Flyovers, bridges, ramps and railway viaducts are raised
-(bridges.py), and big wheels, planted towers and glass domes get a shape (landmarks.py). New material names, all with a colour per vertex unless noted:
+(bridges.py), and big wheels, planted towers and glass domes get a shape (landmarks.py).
+Bus stops, traffic signals, lamp posts, pavilions and what is on playgrounds: fixtures.py. New material names, all with a colour per vertex unless noted:
   pave (no colour), paint (anything flat and coloured), wall_corridor, wall_gable, wall_plain, wall_dark.
 
 Filled in by us, because no open data has it: wall colours nobody mapped, which side of a block the corridor is on,
-grass on open ground in estates, where most trees stand, and the single bays of car parks.
+grass on open ground in estates, where most trees and all lamp posts stand, and the single bays of car parks.
 """
 import argparse, csv, gzip, json, logging, math, multiprocessing, os, random, re, time
 
@@ -29,6 +31,7 @@ from shapely.ops import substring
 import bridges
 import build
 import carparks
+import fixtures
 import landmarks
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
@@ -108,6 +111,7 @@ class Reader(osmium.SimpleHandler):
         super().__init__()
         self.p, self.blocks = proj, blocks
         self.buildings, self.parts, self.roads, self.trees, self.rows, self.zebras = [], [], [], [], [], []
+        self.pavilions, self.benches = [], []
         self.wheels = []
         self.rails, self.outlines = [], []  # railways above the ground, and the outlines of bridges
         self.areas = {k: [] for k in ("green", "wood", "water", "pool", "pitch", "play", "park", "estate", "plaza")}
@@ -123,6 +127,10 @@ class Reader(osmium.SimpleHandler):
             self.trees.append(Point(self.p(n.location.lon, n.location.lat)))
         elif t.get("highway") == "crossing" and "zebra" in (t.get("crossing"), t.get("crossing_ref"), t.get("crossing:markings")):
             self.zebras.append(Point(self.p(n.location.lon, n.location.lat)))
+        elif t.get("amenity") == "shelter" and t.get("shelter_type") != "public_transport":
+            self.pavilions.append(Point(self.p(n.location.lon, n.location.lat)))
+        elif t.get("amenity") == "bench" and "level" not in t:
+            self.benches.append(Point(self.p(n.location.lon, n.location.lat)))
 
     def way(self, w):
         t = w.tags
@@ -196,7 +204,7 @@ class Reader(osmium.SimpleHandler):
         if kind == "building":
             self._building(t, g)
             return
-        self.areas[kind].append((g, t.get("sport", "").split(";")[0]))
+        self.areas[kind].append((g, t.get("leisure") if kind == "play" else t.get("sport", "").split(";")[0]))
         if kind == "green" and matches(t, WOODED):
             self.areas["wood"].append((g, None))
 
@@ -209,6 +217,7 @@ class Reader(osmium.SimpleHandler):
                # a roof that is round from the ground up: a glasshouse
                "shell": t.get("roof:shape") in ("round", "dome") and (parse_height({"height": t.get("roof:height", "0")}) or 0) >= h > 15}
         rec["bare"] = windowless(t)
+        rec["pavilion"] = t.get("amenity") == "shelter" and g.area < 130
         whole = t.get("building", "no") != "no"
         known = self.blocks.get(address(t.get("addr:housenumber", ""), t.get("addr:street", ""))) if whole else None
         if known and known["residential"] == "Y" and known["max_floor_lvl"].isdigit():
@@ -221,14 +230,15 @@ class Reader(osmium.SimpleHandler):
 
 
 def open_data(folder, proj):
-    """LTA's painted lines and kerbs as [(line, code)], HDB's blocks by address and the outlines of its car parks."""
-    def lines(name):
+    """LTA's painted lines and kerbs as [(line, code)], HDB's blocks by address, the outlines of its car parks, and LTA's
+    bus stops and traffic signals [(point, (kind, bearing))]."""
+    def lines(name, kind="LineString"):
         for row in open(os.path.join(folder, name), encoding="utf-8"):
             f = json.loads(row.strip("\x1e\n ") or "{}")
             if f.get("geometry"):
                 g = shapely.transform(shapely.force_2d(shape(f["geometry"])), proj.arr)
                 for part in getattr(g, "geoms", [g]):
-                    if part.geom_type == "LineString" and part.length > .2:
+                    if part.geom_type == kind and (kind == "Point" or part.length > .2):
                         yield part, f["properties"]
 
     marks = [(g, p["TYP_CD"]) for g, p in lines("lane.geojsonl")]
@@ -236,7 +246,8 @@ def open_data(folder, proj):
     kerbs = [(g, None) for g, p in lines("kerb.geojsonl") if not re.search("elevated|depressed", p.get("Description") or p.get("LVL_NUM") or "")]
     with open(os.path.join(folder, "hdb.csv"), encoding="utf-8-sig") as f:
         blocks = {address(r["blk_no"], r["street"]): r for r in csv.DictReader(f)}
-    return marks, kerbs, blocks, [g for g, _ in lines("carpark.geojsonl")]
+    signals = [(g, (p.get("TYP_NAM"), p.get("BEARG_NUM"))) for g, p in lines("signal.geojsonl", "Point")]
+    return marks, kerbs, blocks, [g for g, _ in lines("carpark.geojsonl")], [g for g, _ in lines("busstop.geojsonl", "Point")], signals
 
 
 # --- small shapes ---
@@ -443,7 +454,7 @@ class Country:
         self.features = f = json.load(gzip.open(a.features, "rt"))
         self.out = a.out
         proj = Proj(*f["origin"])
-        marks, kerbs, blocks, outlines = open_data(a.data, proj)
+        marks, kerbs, blocks, outlines, stops, signals = open_data(a.data, proj)
         r = Reader(proj, blocks)
         r.apply_file(a.pbf, locations=True)
         found = []
@@ -500,9 +511,12 @@ class Country:
         flat_ = [(g, c if isinstance(c, str) else c[0]) for g, c in flat_]
         self.marks, self.kerbs, self.high_marks = Layer(flat_), Layer(kerbs), Layer(on)
         self.trees, self.rows, self.zebras = (Layer([(g, None) for g in v]) for v in (r.trees, r.rows, r.zebras))
+        self.stops, self.pavilions, self.benches = (Layer([(g, None) for g in v]) for v in (stops, r.pavilions, r.benches))
+        self.signals = Layer(signals)
         self.glyphs = digits()
         print("detail:", {"buildings": len(found), "blocks": sum(rec["s"] == "block" for rec, _ in r.buildings), "blocks known": len(blocks),
-                          "marks": len(marks), "on flyovers": len(on), "raised": len(self.decks.found), "kerbs": len(kerbs), "zebras": len(r.zebras)}, flush=True)
+                          "marks": len(marks), "on flyovers": len(on), "raised": len(self.decks.found), "kerbs": len(kerbs), "zebras": len(r.zebras),
+                          "bus stops": len(stops), "signals": len(signals)}, flush=True)
 
     def tiles(self):
         x0, y0, x1, y1 = self.features.get("tiles_m") or self.features["bbox_m"]
@@ -606,7 +620,10 @@ class Country:
 
         for k in self.middles.query(tb, predicate="contains"):
             p, rec = self.buildings.items[k]
-            if rec["s"] == "block":
+            if rec["pavilion"] and max(frame(p)[2:]) < 1.5 * min(frame(p)[2:]):
+                c, d, length, width = frame(p)
+                fixtures.pavilion(bufs, c, d, max(3.5, (length + width) / 2.24))
+            elif rec["s"] == "block":
                 add_block(bufs, rec, p, self.glyphs)
             elif rec["s"] == "carpark":
                 add_carpark(bufs, rec, p)
@@ -617,6 +634,8 @@ class Country:
             if tb.covers(middle):
                 landmarks.DRAW[kind](bufs, *shape_)
 
+        stand = self.furnish(bufs, tb, roads, road, solid)
+
         name = f"street_{i}_{j}.glb"
         info = build.export_tile(bufs, os.path.join(self.out, "tiles", name))
         if not info:
@@ -624,11 +643,41 @@ class Country:
         entry = {"file": name, "i": i, "j": j, "x": i * T, "y": j * T, "size": T, **info}
         over = [self.decks.areas[n].buffer(1.5) for n in self.decks.tree.query(tb)]
         shells = [x[0] if kind == "dome" else m.buffer(6) for kind, m, x in self.special if m.dwithin(tb, 200)]
-        blocked = shapely.union_all([solid.buffer(1.5), road, hard, A["water"], *over, *shells])
+        blocked = shapely.union_all([solid.buffer(1.5), road, hard, A["water"], *over, *shells, *stand])
         trees = self.plant(i, j, tb, blocked, solid, A["wood"], estate.intersection(green), roads)
         if trees:
             entry["trees"] = trees
         return entry
+
+    def furnish(self, bufs, tb, roads, asphalt, solid):
+        """Draw what stands along the streets of a tile; gives the ground to keep free of trees."""
+        shapely.prepare(asphalt)
+        lines = [g for g, r in roads if r["c"] != "service"]
+        at = lambda layer: [g for g, _ in layer.near(tb)]
+        # measured from every one near, drawn only by the tile it stands in
+        stops = [s for s in fixtures.stops(at(self.stops), lines, asphalt) if not solid.dwithin(Point(s[0]), 1.5)]
+        poles = fixtures.signals(self.signals.near(tb), lines, asphalt)
+        taken = [*[LineString([c - d * 6, c + d * 6]) for c, d, _ in stops], *[Point(c) for c, _, _ in poles]]
+        lamps = [x for x in fixtures.lamps(lines, asphalt, solid, taken) if tb.contains(Point(x[0]))]
+        for s in stops:
+            fixtures.bus_stop(bufs, *s)
+        for s in poles:
+            fixtures.signal(bufs, *s)
+        for s in lamps:
+            fixtures.lamp_post(bufs, *s)
+        huts = [p for p in at(self.pavilions) if not solid.dwithin(p, 2) and not asphalt.dwithin(p, 2.5)
+                and all(p.distance(s) > 9 for s in taken)]
+        seats = [p for p in at(self.benches) if not solid.contains(p) and not asphalt.contains(p) and all(p.distance(h) > 4 for h in huts)]
+        for p in huts:
+            fixtures.pavilion(bufs, np.array(p.coords[0]))
+        for p in seats:
+            fixtures.bench(bufs, np.array(p.coords[0]))
+        for g, kind in self.areas["play"].near(tb):
+            for p in as_polys(g):
+                c, d, length, width = frame(p)
+                if tb.contains(Point(c)) and p.contains(Point(c)) and width > 4 and not solid.dwithin(Point(c), 2):
+                    (fixtures.fitness if kind == "fitness_station" else fixtures.playground)(bufs, c, d, min(length, 16))
+        return [*[g.buffer(5) for g in taken], *[Point(c).buffer(2.5) for c, _ in lamps], *[p.buffer(5) for p in huts], *[p.buffer(2) for p in seats]]
 
     def plant(self, i, j, tb, blocked, solid, wood, lawn, roads):
         rnd = random.Random(i * 92821 ^ j * 68917)

@@ -28,7 +28,7 @@ from geo import LODS
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
 # The Singapore Open Data Licence asks for this notice: which data, the day it was fetched, and a link
-DETAIL = {"SG": "Contains information from LTA Lane Marking, LTA Kerb Line, HDB Property Information and HDB Car Parks Outlines accessed on {day} from data.gov.sg, "
+DETAIL = {"SG": "Contains information from LTA Lane Marking, LTA Kerb Line, LTA Bus Stop, LTA Traffic Signal Aspect, HDB Property Information and HDB Car Parks Outlines accessed on {day} from data.gov.sg, "
                 "which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)"}
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 TOP = 256  # tiles across the biggest block
