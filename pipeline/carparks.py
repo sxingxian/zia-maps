@@ -92,7 +92,7 @@ def lay_out(aisles, lanes, parks, outlines, solid, roads, paths):
     beside = shapely.union_all(shapely.buffer(np.array(aisles, dtype=object), REACH, cap_style="flat")) if aisles else Polygon()
     room = known.union(beside.difference(known.buffer(REACH)))
     drive = [g.buffer(HALF[1] - .15, cap_style="flat") for g in aisles + lanes]
-    rows = bays(aisles + lanes, room, [*shapely.get_parts(solid.buffer(.4)), *drive, *roads, *paths])
+    rows = bays(aisles + lanes, room, [*shapely.buffer(shapely.get_parts(solid), .4), *drive, *roads, *paths])
     filled = shapely.union_all([Polygon(np.vstack((r[:, 0], r[-1:, 1], r[-1:, 2], r[::-1, 3]))).buffer(.3, join_style="mitre") for r in rows])
     return shapely.union_all([known, filled]).difference(solid), rows
 
