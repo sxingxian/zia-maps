@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
@@ -41,12 +42,27 @@ def tile_file(code, path):
     return f"{code}_roads_{level}_{int(''.join(digits))}.gph.gz"
 
 
-def both_names(pbf, out):
-    """忠孝東路 -> 忠孝東路 Zhongxiao East Road, as on the street signs: a road has one name in what is shown and said."""
+def as_said(t):
+    """The tags of a road as they are shown and said: 忠孝東路 -> 忠孝東路 Zhongxiao East Road, as on the street signs, as a
+    road has one name there; and a sign written lane by lane, "none|none|4", without the lanes: "4"."""
+    out = dict(t)
+    name, english = t.get("name", ""), t.get("name:en", "")
+    if english and only_chinese(name):
+        out["name"] = f"{name} {english}"
+    for k, v in t.items():
+        if k.startswith("destination") and "|" in v:
+            out[k] = ";".join(dict.fromkeys(x for x in re.split(r"\s*[|;]\s*", v) if x not in ("", "none")))
+            if not out[k]:
+                del out[k]
+    return out
+
+
+def said_names(pbf, out):
     with osmium.SimpleWriter(str(out), overwrite=True) as w:
         for o in osmium.FileProcessor(str(pbf)).with_filter(KeyFilter("highway")).handler_for_filtered(w):
-            name, english = o.tags.get("name", ""), o.tags.get("name:en", "")
-            w.add(o.replace(tags={**dict(o.tags), "name": f"{name} {english}"}) if english and only_chinese(name) else o)
+            t = dict(o.tags)
+            said = as_said(t)
+            w.add(o if said == t else o.replace(tags=said))
 
 
 def border(area, out):
@@ -143,7 +159,7 @@ def main():
     (a.work / "tiles").mkdir(parents=True, exist_ok=True)
     code = a.code.lower()
 
-    both_names(a.pbf, a.work / "both.osm.pbf")
+    said_names(a.pbf, a.work / "both.osm.pbf")
     build_tiles(a.work / "both.osm.pbf", a.work, area)
     root = a.work / "tiles"
     for p in root.rglob("*.gph"):
