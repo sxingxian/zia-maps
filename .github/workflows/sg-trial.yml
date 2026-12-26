@@ -23,7 +23,6 @@ jobs:
           done <<'L'
           d_3f172c6feb3f4f92a2f47d93eed2908a busstop
           d_44cc2bba6131f9057fb92f367eba69ed signal
-          d_1ad7921e25264140dc361e193c095c52 lamppost
           L
           wc -l out/*
       - run: gh release upload singapore-trial --clobber out/* --repo "$GITHUB_REPOSITORY"
