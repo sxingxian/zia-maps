@@ -70,6 +70,9 @@ class Roads(unittest.TestCase):
         self.assertEqual(house({"addr:street": "忠孝東路四段", "addr:housenumber": "200之1號"}), ("忠孝東路四段", 200))
         self.assertEqual(house({"addr:street": "中正路", "addr:housenumber": "100巷5號"}), ("中正路100巷", 5))
         self.assertEqual(house({"addr:street": "中正路100巷", "addr:housenumber": "5"}), ("中正路100巷", 5))
+        for more in ("51號之1", "51-2號", "臨51號", "51附1號", "51號3樓", "51號;53號", "51、53"):
+            self.assertEqual(house({"addr:street": "建國二路", "addr:housenumber": more}), ("建國二路", 51))
+        self.assertEqual(house({"addr:street": "中正路10-2巷", "addr:housenumber": "5"}), ("中正路10-2巷", 5))
         self.assertIsNone(house({"addr:street": "中正路100巷"}))
         self.assertIsNone(house({"addr:street": "Long Road", "addr:housenumber": "5"}))
         row = [(n, 121.5 + n * 0.00003, 25.0) for n in range(1, 41)]  # a house each 6 m on each side

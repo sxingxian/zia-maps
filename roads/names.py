@@ -52,8 +52,8 @@ def street_and_number(t):
 def house(t):
     """(忠孝東路四段, 200) of 忠孝東路四段200之1號, and (中正路100巷, 5) whichever of the two tags holds the lane"""
     street, number = street_and_number(t)
-    m = only_chinese(street) and re.fullmatch(r"(.*?)(\d{1,5})(?:[-之]\d+)?號?", street + number)
-    return (m[1], int(m[2])) if m and number else None
+    m = only_chinese(street) and re.fullmatch(r"(.*?\D)(\d{1,5})(?:[-之附建~、;,.]\s?\d+)*(?:號.*)?", street + number)
+    return (m[1].removesuffix("臨"), int(m[2])) if m and number else None
 
 
 def address(t):
