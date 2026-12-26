@@ -37,7 +37,7 @@ def inside(outlines, lanes):
 
 def bays(lanes, room, no):
     """Rows of bays along both sides of the lanes: [[bay, ...], ...], each bay its 4 corners, lane side first.
-    `room`: where a bay may lie. `no`: where it may not."""
+    `room`: where a bay may lie. `no`: shapes it may not touch, many small ones."""
     boxes, row, try_, nth = [], [], [], []
     for k, line in enumerate(lanes):
         n = int((line.length - .6) // BAY)
@@ -61,9 +61,12 @@ def bays(lanes, room, no):
         return []
     c, row, try_, n = np.concatenate(boxes), np.array(row), np.array(try_), np.array(nth)
     slim = shapely.buffer(shapely.polygons(c), -.12, join_style="mitre")
-    shapely.prepare(room)
-    shapely.prepare(no)
-    ok = shapely.covers(room, slim) & ~shapely.intersects(no, slim)
+    # Against one shape for a whole country, each bay takes as long as that shape has rings, which is hours in all.
+    # So the bays are looked up from each part of the ground and each thing in the way.
+    tree = shapely.STRtree(slim)
+    ok = np.zeros(len(slim), bool)
+    ok[tree.query(shapely.get_parts(room), predicate="covers")[1]] = True
+    ok[tree.query(np.array(no, dtype=object), predicate="intersects")[1]] = False
     fits = np.zeros((2 * len(lanes), len(HALF)), int)
     np.add.at(fits, (row[ok], try_[ok]), 1)
     ok &= try_ == fits.argmax(axis=1)[row]  # of each side of a lane, the row with the most bays
@@ -83,12 +86,13 @@ def bays(lanes, room, no):
 
 def lay_out(aisles, lanes, parks, outlines, solid, roads, paths):
     """The ground of every open car park, and its rows of bays.
-    aisles: lanes known to have parking. lanes: other service roads, with bays only on ground known to be a car park."""
+    aisles: lanes known to have parking. lanes: other service roads, with bays only on ground known to be a car park.
+    solid: the buildings, as one shape. roads, paths: their ground, a shape each."""
     known = shapely.union_all([*parks, *inside(outlines, aisles + lanes)])
     beside = shapely.union_all(shapely.buffer(np.array(aisles, dtype=object), REACH, cap_style="flat")) if aisles else Polygon()
     room = known.union(beside.difference(known.buffer(REACH)))
-    drive = shapely.union_all([g.buffer(HALF[1] - .15, cap_style="flat") for g in aisles + lanes])
-    rows = bays(aisles + lanes, room, shapely.union_all([solid.buffer(.4), drive, roads, paths]))
+    drive = [g.buffer(HALF[1] - .15, cap_style="flat") for g in aisles + lanes]
+    rows = bays(aisles + lanes, room, [*shapely.get_parts(solid.buffer(.4)), *drive, *roads, *paths])
     filled = shapely.union_all([Polygon(np.vstack((r[:, 0], r[-1:, 1], r[-1:, 2], r[::-1, 3]))).buffer(.3, join_style="mitre") for r in rows])
     return shapely.union_all([known, filled]).difference(solid), rows
 
