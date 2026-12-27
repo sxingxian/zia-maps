@@ -4,7 +4,7 @@ A station: [name, x, y, [[code, colour], ...]], the codes of its lines where the
 the entry of its area tile, so that it can show from further up. A bus stop: [name, x, y], in the entry of its street tile.
 
 A station that is not open yet is often tagged like any other. No train passes it, so only those beside a working track count,
-and not those whose note gives a later year.
+and not those said to be planned or being built, or whose note gives a later year.
 """
 import re
 from datetime import date
@@ -32,7 +32,7 @@ class Stops:
     def add(self, t, x, y):
         """A point on the map, or the middle of an area."""
         opens = OPENS.search(t.get("note") or "")
-        if any(t.get(k) in ("yes", "1") for k in ASIDE) or opens and int(opens[1]) > date.today().year:
+        if any(t.get(k) in ("yes", "1", "station") or t.get(f"{k}:railway") == "station" for k in ASIDE) or opens and int(opens[1]) > date.today().year:
             return
         name = called(t)
         if t.get("railway") in ("station", "halt") and name and t.get("station") != "miniature":
