@@ -76,6 +76,18 @@ def along(track, stops):
     return out
 
 
+def fit(track, points, loop):
+    """The track with the metres of each stop on it, or None. A loop goes round twice and may begin anywhere."""
+    track = fill(track)
+    if loop:
+        if metres(track[0], track[-1]) > 1500:
+            return None
+        k = min(range(len(track)), key=lambda k: metres(track[k], points[0]))
+        track = (track[k:] + track[:k]) * 2 + [track[k]]
+    gone = along(track, points)
+    return gone and (track, gone)
+
+
 def fill(track, step=40):
     """More points on long straight pieces, so that a stop finds one beside it."""
     out = track[:1]
@@ -140,20 +152,14 @@ def build(routes, codes, exits):
             loop = True
         else:
             loop = ref == "CCL" and metres(points[0], points[-1]) < 1500 and len(set(its)) == len(its)
-        track = track and fill(track)
         if loop:
             its, points = its * 2, points * 2
-            if track:
-                if metres(track[0], track[-1]) > 1500:
-                    track = None
-                else:  # it may begin anywhere on the loop
-                    k = min(range(len(track)), key=lambda k: metres(track[k], points[0]))
-                    round_ = track[k:] + track[:k]
-                    track = round_ * 2 + round_[:1]
-        gone = track and along(track, points)
+        # its own track, or that of the same line the other way: some are mapped backwards or with a gap
+        tracks = [track] + [r[4] for r in routes if r[1] == ref and r[0] != i]
+        track, gone = next((f for t in tracks if t for way in (t, t[::-1]) if (f := fit(way, points, loop))), (None, None))
         if not gone:
-            print(f"  {ref} {i}: {'its track is' if track else 'no track, or one'} not where its stops are, drawn from stop to stop")
-            track, gone = None, [0]
+            print(f"  {ref} {i}: no track where its stops are, drawn from stop to stop")
+            gone = [0]
             for a, b in zip(points, points[1:]):
                 gone.append(gone[-1] + metres(a, b) * 1.08)
         secs = [0]

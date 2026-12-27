@@ -36,6 +36,12 @@ class Trains(unittest.TestCase):
         self.assertEqual([found["stations"][s][0] for s in line["stops"]], list("PQRSPQRS"))
         self.assertEqual(line["secs"], sorted(line["secs"]))
 
+    def test_a_track_mapped_backwards_or_missing_comes_from_the_other_way(self):
+        track = [p for _, p in RING]
+        ccl = [(1, "CCL", "", RING, track[::-1]), (2, "CCL", "", RING[::-1], None)]
+        found, _ = build(ccl, {}, [])
+        self.assertTrue(all("road" in l for l in found["lines"]))
+
     def test_nothing_is_published_when_lta_knows_a_station_the_map_does_not(self):
         _, wrong = self.make(exits=EXITS + [("D MRT STATION", "A", at(9))])
         self.assertEqual(wrong, ["D MRT STATION is on no line"])
