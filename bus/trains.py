@@ -25,6 +25,7 @@ from lines import HOLE, encode, metres, thin
 
 # speed: km/h between stops; stop: seconds lost at each
 MRT, LRT, FAST = {"speed": 62, "stop": 45}, {"speed": 35, "stop": 30}, {"speed": 80, "stop": 50}
+TAIPEI, KL = {"speed": 50, "stop": 45}, {"speed": 55, "stop": 45}
 SIX = 6 * 60
 # By the map's name of a line: what stands on the signs, its name, how fast it is, and how often it comes. ends: other
 # numbers for the trains to one of its ends. The minutes for Hong Kong: mtr.com.hk, "Train service frequency", 27 Dec 2026
@@ -42,6 +43,18 @@ COUNTRIES = {
         **{no: (no, f"Light Rail {no}", LRT, every) for no, every in {"505": [8, 14], "507": [8, 15], "610": [10, 14], "614": [16, 18], "614P": [11, 14], "615": [16, 20],
                                                                     "615P": [11, 15], "705": [6, 9], "706": [6, 9], "751": [9, 12], "761P": [7, 12]}.items()},
     }},
+    # around Taipei only: Kaohsiung's lines have the same letters
+    "TW": {"box": (121.1, 24.9, 121.7, 25.25), "from": SIX, "back": {"BL"}, "lines": {
+        "BL": ("BL", "Bannan Line", TAIPEI, [5, 7]), "BR": ("BR", "Wenhu Line", TAIPEI, [3, 7]), "R": ("R", "Tamsui-Xinyi Line", TAIPEI, [5, 7]),
+        "捷運紅線 (新北投支線)": ("R", "Xinbeitou Branch", TAIPEI, [8, 10]), "G": ("G", "Songshan-Xindian Line", TAIPEI, [5, 7]),
+        "O": ("O", "Zhonghe-Xinlu Line", {"speed": 42, "stop": 45}, [6, 9]), "Y": ("Y", "Circular Line", TAIPEI, [6, 9]), "A": ("A", "Airport MRT", {"speed": 55, "stop": 50}, [15, 15]),
+        "V": ("V", "Danhai Light Rail", LRT, [6, 10]), "LB": ("LB", "Sanying Line", {"speed": 42, "stop": 45}, [6, 8]),
+    }},
+    "MY": {"box": (101.2, 2.6, 102.1, 3.5), "from": SIX, "lines": {
+        "KJ": ("KJ", "Kelana Jaya Line", KL, [3, 7]), "AG": ("AG", "Ampang Line", KL, [6, 10]), "SP": ("SP", "Sri Petaling Line", KL, [6, 10]),
+        "9": ("KG", "Kajang Line", KL, [5, 10]), "12": ("PY", "Putrajaya Line", KL, [5, 10]), "MR": ("MR", "KL Monorail", LRT, [7, 10]),
+        "11": ("SA", "Shah Alam Line", KL, [8, 15]), "6": ("ERL", "KLIA Ekspres", {"speed": 120, "stop": 90}, [15, 20]), "7": ("ERL", "KLIA Transit", {"speed": 120, "stop": 90}, [15, 30]),
+    }},
 }
 LINES = COUNTRIES["SG"]["lines"]
 ONE = 250  # metres between the platforms of one station; further apart, as at Tampines, people change through the street
@@ -52,7 +65,8 @@ CODES = {"OUTRAMPARK": ["EW16", "NE3", "TE17"], "HOUGANG": ["NE14"], "XILIN": ["
 
 HAN = re.compile(r"[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]+")
 said = lambda t: t.get("name:en") or HAN.sub(" ", t.get("name", "")).strip() or t.get("name", "")  # "沙田 Sha Tin"
-plain = lambda name: re.split(r" \(| - ", name)[0].strip()  # "Tampines (DT32)", "Sengkang - West Loop Clockwise"
+# "Tampines (DT32)", "Sengkang - West Loop Clockwise", "Damansara Damai MRT Station", "Raja UdaRaja Uda"
+plain = lambda name: re.sub(r"^(.{4,})\1$", r"\1", re.sub(r" (MRT|LRT) Station$", "", re.split(r" \(| - ", name)[0].strip()))
 key = lambda name: re.sub(r"[^A-Z0-9]", "", name.upper())
 place = lambda p: [round(p[0] * 1e5), round(p[1] * 1e5)]
 middle = lambda ps: (sum(p[0] for p in ps) / len(ps), sum(p[1] for p in ps) / len(ps))
@@ -123,7 +137,7 @@ def read(pbf, lines=LINES, box=COUNTRIES["SG"]["box"]):
     routes, wanted, areas = [], set(), []
     for r in osmium.FileProcessor(pbf, osmium.osm.RELATION):
         t = r.tags
-        if t.get("type") == "route" and t.get("ref") in lines and "construction" not in t and t.get("route") in ("subway", "light_rail", "monorail"):
+        if t.get("type") == "route" and t.get("ref") in lines and "construction" not in t and (t.get("route") in ("subway", "light_rail", "monorail") or t.get("network") == "ERL"):
             stops = [m.ref for m in r.members if m.type == "n" and m.role.startswith("stop")]
             ways = [m.ref for m in r.members if m.type == "w" and not m.role.startswith("platform")]
             routes.append((r.id, t["ref"], t.get("colour", "#748477"), stops, ways))
@@ -131,10 +145,12 @@ def read(pbf, lines=LINES, box=COUNTRIES["SG"]["box"]):
         elif t.get("public_transport") == "stop_area":
             areas.append([m.ref for m in r.members if m.type == "n"])
     want = {n for r in routes for n in r[3]}
-    stops, roads, codes, doors = {}, {}, defaultdict(list), {}
+    stops, roads, codes, doors, english = {}, {}, defaultdict(list), {}, {}  # english: some platforms have no such name, though their station does
     for o in osmium.FileProcessor(pbf, osmium.osm.NODE | osmium.osm.WAY).with_locations():
         if o.is_node():
             at = (o.location.lon, o.location.lat)
+            if o.tags.get("railway") in ("station", "stop") and o.tags.get("name") and o.tags.get("name:en"):
+                english.setdefault(o.tags["name"], plain(o.tags["name:en"]))
             if o.id in want:
                 stops[o.id] = (plain(said(o.tags)), at)
             if o.tags.get("railway") in ("subway_entrance", "train_station_entrance"):
@@ -148,7 +164,7 @@ def read(pbf, lines=LINES, box=COUNTRIES["SG"]["box"]):
             codes[key(plain(said(o.tags)))] += [(at, c) for c in re.findall(r"\b[A-Z]{1,2}\d{1,2}[A-Z]?\b", o.tags.get("ref", ""))]
     out = []
     for i, ref, colour, its, ways in routes:
-        its = [stops[s] for s in its if s in stops]
+        its = [(english.get(stops[s][0], stops[s][0]), stops[s][1]) for s in its if s in stops]
         if not its or not all(box[0] < x < box[2] and box[1] < y < box[3] for _, (x, y) in its[:1]):
             continue  # another city's, with the same number
         pieces = [roads[w] for w in ways if len(roads.get(w, ())) > 1]
@@ -183,6 +199,9 @@ def build(routes, codes, exits, country="SG"):
     here = COUNTRIES[country]
     known = here["lines"]
     routes = [r for r in routes if not any(n in here.get("not", ()) for n, _ in r[3])]
+    for ref in here.get("back", ()):  # the map has all stops for one way only
+        i, _, colour, stops, track = max((r for r in routes if r[1] == ref), key=lambda r: len(r[3]))
+        routes = [r for r in routes if r[1] != ref] + [(i, ref, colour, stops, track), (-i, ref, colour, stops[::-1], track and track[::-1])]
     wrong, groups = [], []  # groups: [name, [place of each platform]]
     def station(name, at):
         near = [g for g in groups if g[0] == name and metres(middle(g[1]), at) < ONE]
@@ -195,7 +214,7 @@ def build(routes, codes, exits, country="SG"):
     for i, ref, colour, stops, track in sorted(whole(routes), key=lambda r: (list(known).index(r[1]), r[0])):
         no, name, how, every = known[ref]
         if len(stops) < 2:
-            wrong.append(f"{ref} {i} has only {len(stops)} stops")
+            print(f"  {ref} {i}: left out, the map knows only {len(stops)} of its stops")
             continue
         its = [station(*s) for s in stops]
         points = [s[1] for s in stops]
@@ -218,7 +237,7 @@ def build(routes, codes, exits, country="SG"):
         secs = [0]
         for a, b in zip(gone, gone[1:]):
             secs.append(secs[-1] + how["stop"] + (b - a) / 1000 / how["speed"] * 3600)
-        lines.append({"id": ref, "no": no, "name": name, "colour": colour, "stops": its, "secs": [round(s) for s in secs],
+        lines.append({"id": ref, "no": no, "name": name, "colour": {"orange": "#f8b61c"}.get(colour, colour), "stops": its, "secs": [round(s) for s in secs],
                       "every": next((e for end, e in here.get("ends", {}).items() if end in (stops[0][0], stops[-1][0])), every), "from": here["from"],
                       **({"road": encode(thin(track))} if track else {})})
         n = len(its) // 2 if loop else len(its) - 1
@@ -247,7 +266,7 @@ def build(routes, codes, exits, country="SG"):
         if not doors[i]:
             print(f"  {name} has no exits")
     light = {s for l in lines if known[l["id"]][2] is LRT for s in l["stops"]} if country == "HK" else set()  # stops in the street
-    if (n := sum(not s[3] and i not in light for i, s in enumerate(stations))) > len(stations) / 20:
+    if (n := sum(not s[3] and i not in light for i, s in enumerate(stations))) > len(stations) / (20 if country == "SG" else 6):  # elsewhere the map lacks some, and people walk to the station itself
         wrong.append(f"{n} stations have no exits")
     for ref in known:
         if sum(l["id"] == ref for l in lines) < 2 - (ref in here.get("one_way", ())):

@@ -77,6 +77,19 @@ class Trains(unittest.TestCase):
         self.assertEqual({(tuple(l["every"]), l["from"]) for l in found["lines"] if l["id"] == "TKL"}, {((3, 5), 360), ((7, 12), 360)})
         self.assertEqual(found["stations"][0][3], [["A1", 0, 90]])  # not the one of another A, far away
 
+    def test_a_line_the_map_knows_one_way_only_goes_back_the_same_way(self):
+        names = [r for r in COUNTRIES["TW"]["lines"] if r != "BL"]
+        cut = (2, "BL", "orange", [STOPS[0]], None)
+        found, wrong = build([(1, "BL", "orange", STOPS, None), cut] + [r for ref in names for r in both(ref, STOPS, None)], {}, [("A", "1", at(0, .1)), ("B", "2", at(1, .1)), ("C", "3", at(3, .1))], "TW")
+        self.assertEqual(wrong, [])
+        name = lambda s: found["stations"][s][0]
+        bl = [l for l in found["lines"] if l["id"] == "BL"]
+        self.assertEqual(sorted("".join(map(name, l["stops"])) for l in bl), ["ABC", "CBA"])
+        self.assertEqual({l["colour"] for l in bl}, {"#f8b61c"})  # phones read numbers only
+
+    def test_names_as_people_say_them(self):
+        self.assertEqual([plain("Damansara Damai MRT Station"), plain("Raja UdaRaja Uda"), plain("Taipei Main Station"), plain("Tampines (DT32)")], ["Damansara Damai", "Raja Uda", "Taipei Main Station", "Tampines"])
+
     def test_names_in_two_scripts(self):
         self.assertEqual([said({"name": "沙田 Sha Tin"}), said({"name": "x", "name:en": "Sha Tin"}), said({"name": "沙田"})], ["Sha Tin", "Sha Tin", "沙田"])
 
