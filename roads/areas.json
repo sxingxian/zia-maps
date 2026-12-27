@@ -1,9 +1,13 @@
 {
-  "_note": "Areas people download the roads of. box = [west, south, east, north] on quarter degrees, the size of the route finder's small tiles, so every tile inside is whole. check = two places and the shortest and longest the drive between them may be in km: a build that fails it is not published. Areas may overlap: Peninsular Malaysia holds Singapore too, for ways across the border. geofabrik = the extract; mirror = the extracts of OpenStreetMap France that together hold the same land.",
+  "_note": "Areas people download the roads of. box = [west, south, east, north] on quarter degrees, the size of the route finder's small tiles, so every tile inside is whole. check = drives, each of two places and the shortest and longest it may be in km: a build that fails one is not published. right = people drive on the right, in the neighbours inside the box too; without it on the left. mixed = a neighbour in the box drives on the other side, so the route finder's own list decides. Either way every check drive must be on the right side of the road. Areas may overlap: Peninsular Malaysia holds Singapore too, for ways across the border. geofabrik = the extract; mirror = the extracts of OpenStreetMap France that together hold the same land.",
   "SG": { "name": "Singapore", "geofabrik": "asia/malaysia-singapore-brunei", "mirror": ["asia/malaysia", "asia/singapore"], "box": [103.5, 1.0, 104.25, 1.75],
-    "check": [[103.848, 1.333], [103.742, 1.333], 12, 20] },
+    "check": [[[103.848, 1.333], [103.742, 1.333], 12, 20]] },
   "MY": { "name": "Peninsular Malaysia", "geofabrik": "asia/malaysia-singapore-brunei", "mirror": ["asia/malaysia", "asia/singapore"], "box": [99.5, 1.0, 104.75, 7.0],
-    "check": [[101.694, 3.148], [103.849, 1.333], 320, 400] },
+    "check": [[[101.694, 3.148], [103.849, 1.333], 320, 400]] },
   "MY-EA": { "name": "Sabah, Sarawak and Brunei", "geofabrik": "asia/malaysia-singapore-brunei", "mirror": ["asia/malaysia", "asia/brunei"], "box": [109.5, 0.75, 119.5, 7.5],
-    "check": [[116.073, 5.980], [118.117, 5.840], 270, 390] }
+    "check": [[[116.073, 5.980], [118.117, 5.840], 270, 390], [[114.940, 4.890], [114.190, 4.585], 80, 130]] },
+  "HK": { "name": "Hong Kong", "geofabrik": "asia/china/guangdong", "mirror": ["asia/china/hong_kong"], "box": [113.75, 22.0, 114.5, 22.75], "mixed": true,
+    "check": [[[114.158, 22.282], [113.976, 22.391], 25, 45]] },
+  "TW": { "name": "Taiwan", "geofabrik": "asia/taiwan", "mirror": ["asia/taiwan"], "box": [118.0, 21.75, 122.25, 26.5], "right": true,
+    "check": [[[121.517, 25.048], [120.302, 22.639], 330, 400]] }
 }
