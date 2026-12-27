@@ -49,7 +49,7 @@ COUNTRIES = {
         "BL": ("BL", "Bannan Line", TAIPEI, [5, 7]), "BR": ("BR", "Wenhu Line", TAIPEI, [3, 7]), "R": ("R", "Tamsui-Xinyi Line", TAIPEI, [5, 7]),
         "捷運紅線 (新北投支線)": ("R", "Xinbeitou Branch", TAIPEI, [8, 10]), "G": ("G", "Songshan-Xindian Line", TAIPEI, [5, 7]),
         "O": ("O", "Zhonghe-Xinlu Line", {"speed": 42, "stop": 45}, [6, 9]), "Y": ("Y", "Circular Line", TAIPEI, [6, 9]), "A": ("A", "Airport MRT", {"speed": 55, "stop": 50}, [15, 15]),
-        "V": ("V", "Danhai Light Rail", LRT, [6, 10]), "LB": ("LB", "Sanying Line", {"speed": 42, "stop": 45}, [6, 8]),
+        "V": ("V", "Danhai Light Rail", LRT, [6, 10]), "K": ("K", "Ankeng Light Rail", LRT, [15, 15]), "LB": ("LB", "Sanying Line", {"speed": 42, "stop": 45}, [6, 8]),
     }},
     # myrapid.com.my and kliaekspres.com. Without KTM: its trains come once or twice an hour, so a usual wait would mislead
     "MY": {"box": (101.2, 2.6, 102.1, 3.5), "from": SIX, "lines": {
