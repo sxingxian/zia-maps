@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from trains import COUNTRIES, LINES, along, build, fill, join, plain, said, whole
+from trains import COUNTRIES, LINES, along, build, fill, further, join, plain, said, whole
 
 K = 1 / 111.32  # a kilometre at the equator, in degrees
 at = lambda x, y=0: (x * K, y * K)
@@ -89,6 +89,16 @@ class Trains(unittest.TestCase):
 
     def test_names_as_people_say_them(self):
         self.assertEqual([plain("Damansara Damai MRT Station"), plain("Raja UdaRaja Uda"), plain("Taipei Main Station"), plain("Tampines (DT32)")], ["Damansara Damai", "Raja Uda", "Taipei Main Station", "Tampines"])
+
+    def test_a_line_that_was_made_longer_goes_on_both_ways(self):
+        more = [("D", at(4)), ("E", at(5))]
+        track = [at(0), at(3)]
+        for t in (track, track[::-1]):  # some are mapped backwards
+            there = further(1, "DTL", "", STOPS, t, "C", more)
+            self.assertEqual(("".join(n for n, _ in there[3]), there[4]), ("ABCDE", [at(0), at(3), at(4), at(5)]))
+            back = further(2, "DTL", "", STOPS[::-1], t, "C", more)
+            self.assertEqual(("".join(n for n, _ in back[3]), back[4]), ("EDCBA", [at(5), at(4), at(3), at(0)]))
+        self.assertEqual(further(1, "DTL", "", STOPS, track, "B", more)[3:], (STOPS, track))  # the map has it by now
 
     def test_names_in_two_scripts(self):
         self.assertEqual([said({"name": "沙田 Sha Tin"}), said({"name": "x", "name:en": "Sha Tin"}), said({"name": "沙田"})], ["Sha Tin", "Sha Tin", "沙田"])

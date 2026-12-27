@@ -30,7 +30,8 @@ SIX = 6 * 60
 # By the map's name of a line: what stands on the signs, its name, how fast it is, and how often it comes. ends: other
 # numbers for the trains to one of its ends. The minutes for Hong Kong: mtr.com.hk, "Train service frequency", 27 Dec 2026
 COUNTRIES = {
-    "SG": {"box": (103.6, 1.15, 104.1, 1.5), "from": 330, "lines": {
+    # on: open since 26 December 2026, while the map still ends the line before it; not used once the map has it
+    "SG": {"box": (103.6, 1.15, 104.1, 1.5), "from": 330, "on": {"DTL": ("Expo", [("Xilin", (103.96505, 1.32906)), ("Sungei Bedok", (103.95715, 1.32035))])}, "lines": {
         "NSL": ("NS", "North South Line", MRT, [3, 6]), "EWL": ("EW", "East West Line", MRT, [3, 6]), "NEL": ("NE", "North East Line", MRT, [3, 6]),
         "CCL": ("CC", "Circle Line", MRT, [3, 6]), "DTL": ("DT", "Downtown Line", MRT, [3, 6]), "TEL": ("TE", "Thomson-East Coast Line", MRT, [3, 6]),
         "BPLRT": ("BP", "Bukit Panjang LRT", LRT, [3, 6]), "SKLRT": ("SK", "Sengkang LRT", LRT, [3, 6]), "PGLRT": ("PG", "Punggol LRT", LRT, [3, 6]),
@@ -196,6 +197,19 @@ def whole(routes):
     return out
 
 
+def further(i, ref, colour, stops, track, end, more):
+    """A route that begins or ends at `end` goes on to the stations of `more`, straight from one to the next."""
+    for back in (False, True):
+        if stops and stops[0 if back else -1][0] == end:
+            way = stops[::-1] if back else stops
+            if track:
+                nearer = metres(track[-1], way[-1][1]) < metres(track[0], way[-1][1])
+                track = (track if nearer else track[::-1]) + [p for _, p in more]
+            way = [*way, *more]
+            return i, ref, colour, way[::-1] if back else way, track[::-1] if track and back else track
+    return i, ref, colour, stops, track
+
+
 def build(routes, codes, exits, country="SG"):
     """exits: [(name of the station, exit, place)]. Returns the file, and what is wrong."""
     here = COUNTRIES[country]
@@ -204,6 +218,7 @@ def build(routes, codes, exits, country="SG"):
     for ref in here.get("back", ()):  # the map has all stops for one way only
         i, _, colour, stops, track = max((r for r in routes if r[1] == ref), key=lambda r: len(r[3]))
         routes = [r for r in routes if r[1] != ref] + [(i, ref, colour, stops, track), (-i, ref, colour, stops[::-1], track and track[::-1])]
+    routes = [further(*r, *here.get("on", {}).get(r[1], ("", []))) for r in routes]
     wrong, groups = [], []  # groups: [name, [place of each platform]]
     def station(name, at):
         near = [g for g in groups if g[0] == name and metres(middle(g[1]), at) < ONE]
