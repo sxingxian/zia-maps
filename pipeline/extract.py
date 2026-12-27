@@ -14,7 +14,7 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
-from stops import Stops
+from stops import TRACKS, Stops
 from uses import Uses, made
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
                  finished, level_rank, min_height, parse_height, roof, roof_colour, windowless)
@@ -54,6 +54,11 @@ class Reader(osmium.SimpleHandler):
                 self.trees.append([round(x, 1), round(y, 1)])
 
     def way(self, w):
+        if w.tags.get("railway") in TRACKS and not self.only:
+            try:  # the whole of it: a station at the edge of a region may have its track beyond
+                self.stops.tracks.append(shapely.transform(wkb.loads(WKB.create_linestring(w), hex=True), self.p.arr))
+            except Exception:  # broken way (missing nodes) in a clipped extract
+                pass
         cls = w.tags.get("highway")
         if cls not in ROADS or w.tags.get("tunnel") in ("yes", "building_passage") or w.tags.get("area") == "yes":
             return

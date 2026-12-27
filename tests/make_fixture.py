@@ -72,6 +72,9 @@ way(rect(-420, 600, 30, 12), {"building": "train_station"}, closed=True)  # one 
 node(-420, 606, {"railway": "subway_entrance"})
 node(-450, 600, {"railway": "station", "name": "Town", "ref": "NS1", "ref:colour": "#DC241F"})  # one station on two lines
 node(-350, 600, {"railway": "station", "name": "Town", "ref": "CC1", "ref:colour": "#fa9e0d"})
+way([(-500, 610), (-300, 610)], {"railway": "subway", "tunnel": "yes"})
+node(-100, 600, {"railway": "station", "name": "Later"})  # not open yet: only a track being built passes it
+way([(-100, 500), (-100, 700)], {"railway": "construction", "construction": "subway"})
 node(-420, 520, {"highway": "bus_stop", "name": "Opp Town Station"})
 node(-419, 521, {"highway": "bus_stop"})  # mapped twice
 way(rect(-250, 620, 30, 30), {"building": "mosque", "roof:shape": "dome", "height": "18", "roof:height": "8"}, closed=True)
