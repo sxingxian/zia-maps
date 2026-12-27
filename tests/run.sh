@@ -26,8 +26,9 @@ import json, sys
 t = sys.argv[1]
 f = json.load(__import__("gzip").open(f"{t}/features.json.gz", "rt"))
 bs = f["buildings"]
-assert len(bs) == 280, len(bs)  # 240 blocks, school, 2 overlapping, 2 tower parts (outline dropped), 6 shophouses, house, mosque, HDB, 26 homes
+assert len(bs) == 281, len(bs)  # a station entrance (the station under it is left out), 240 blocks, school, 2 overlapping, 2 tower parts (outline dropped), 6 shophouses, house, mosque, HDB, 26 homes
 assert any(b["s"] == "hdb" for b in bs)
+assert [b["h"] for b in bs if b.get("bare") == "open"] == [4.5]
 assert any(b["z0"] == 20 and b["c"] == "#8899aa" for b in bs)    # tower part on its podium
 assert not any(b["h"] == 120 and b["z0"] == 0 for b in bs)       # covered outline replaced by parts
 assert sum(1 for b in bs if b["r"] == "dome") == 1

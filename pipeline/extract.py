@@ -14,7 +14,7 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
-from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, ROADS, WATER, WOODED, Proj, building_style, colour,
+from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
                  level_rank, min_height, parse_height, roof, windowless)
 
 WKB = osmium.geom.WKBFactory()
@@ -28,6 +28,7 @@ class Reader(osmium.SimpleHandler):
     def __init__(self, proj, clip, only=None):
         super().__init__()
         self.p, self.clip, self.only = proj, clip, only and LODS[only]
+        self.doors = Doors()
         self.rank = level_rank(only) if only else 99
         self.buildings, self.parts, self.green, self.water, self.roads, self.trees, self.wheels = [], [], [], [], [], [], []
 
@@ -37,6 +38,8 @@ class Reader(osmium.SimpleHandler):
         return None if g.is_empty else g
 
     def node(self, n):
+        if n.tags.get("railway") == "subway_entrance" and n.location.valid():
+            self.doors.add(*self.p(n.location.lon, n.location.lat))
         if n.tags.get("natural") == "tree" and n.location.valid() and not self.only:
             x, y = self.p(n.location.lon, n.location.lat)
             if self.clip.contains(shapely.Point(x, y)):
@@ -67,7 +70,7 @@ class Reader(osmium.SimpleHandler):
             kind = "water"
         elif matches(t, GREEN):
             kind = "green"
-        if not kind:
+        if not kind or (kind in ("building", "part") and buried(t)):
             return
         try:
             g = self._geom(WKB.create_multipolygon(a))
@@ -81,15 +84,17 @@ class Reader(osmium.SimpleHandler):
             self.wheels.append(g)
         if kind in ("building", "part"):
             b = t.get("building") or t.get("building:part")
-            h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
+            low = self.doors.at and entrance(t, g.area) if kind == "building" else None
+            low = low if low and self.doors.by(g) else None
+            h = low or parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
             if self.only and h < self.only["min_height"]:
                 return
             z0 = min(min_height(t), h - 1)
             shape, rh = roof(t)
             rec = {"h": round(h, 1), "z0": round(max(z0, 0), 1), "s": building_style(t, h),
                    "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
-            if windowless(t):
-                rec["bare"] = windowless(t)
+            if low or windowless(t):
+                rec["bare"] = "open" if low else windowless(t)
             if t.get("building:material") == "grass":
                 rec["m"] = "grass"
             # a roof that is round from the ground up: a glasshouse

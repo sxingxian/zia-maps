@@ -67,6 +67,9 @@ way(rect(-550, 630, 20, 20), {"building:part": "yes", "height": "120", "min_heig
 for k in range(6):  # a row of shophouses, untagged roofs -> pitched
     way(rect(-400 + k * 6, 620, 6, 18), {"building": "terrace", "building:levels": "2"}, closed=True)
 way(rect(-300, 620, 20, 14), {"building": "house", "roof:shape": "hipped", "roof:colour": "#7a2e26"}, closed=True)
+way(rect(-420, 560, 120, 25), {"building": "train_station", "location": "underground", "layer": "-1"}, closed=True)  # not drawn
+way(rect(-420, 600, 30, 12), {"building": "train_station"}, closed=True)  # one of its entrances
+node(-420, 606, {"railway": "subway_entrance"})
 way(rect(-250, 620, 30, 30), {"building": "mosque", "roof:shape": "dome", "height": "18", "roof:height": "8"}, closed=True)
 way(rect(-150, 620, 60, 16), {"building": "apartments", "name": "Blk 123", "building:levels": "12", "addr:housenumber": "123A", "addr:street": "Toa Payoh Central"}, closed=True)
 way(rect(-50, 700, 120, 80), {"leisure": "pitch"}, closed=True)  # open field: no trees
