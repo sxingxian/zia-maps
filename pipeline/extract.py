@@ -14,6 +14,7 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
+from uses import Uses, made
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
                  level_rank, min_height, parse_height, roof, windowless)
 
@@ -25,10 +26,10 @@ def matches(tags, table):
 
 
 class Reader(osmium.SimpleHandler):
-    def __init__(self, proj, clip, only=None):
+    def __init__(self, proj, clip, only=None, code=""):
         super().__init__()
         self.p, self.clip, self.only = proj, clip, only and LODS[only]
-        self.doors = Doors()
+        self.doors, self.uses = Doors(), Uses(proj, code)
         self.rank = level_rank(only) if only else 99
         self.buildings, self.parts, self.green, self.water, self.roads, self.trees, self.wheels = [], [], [], [], [], [], []
 
@@ -38,6 +39,8 @@ class Reader(osmium.SimpleHandler):
         return None if g.is_empty else g
 
     def node(self, n):
+        if n.tags.get("amenity") == "place_of_worship" and n.location.valid() and not self.only:
+            self.uses.node(n.tags, *self.p(n.location.lon, n.location.lat))
         if n.tags.get("railway") == "subway_entrance" and n.location.valid():
             self.doors.add(*self.p(n.location.lon, n.location.lat))
         if n.tags.get("natural") == "tree" and n.location.valid() and not self.only:
@@ -62,6 +65,7 @@ class Reader(osmium.SimpleHandler):
     def area(self, a):
         t = a.tags
         kind = None
+        around = not self.only and Uses.is_ground(t)
         if t.get("building") and t.get("building") != "no":
             kind = "building"
         elif t.get("building:part") and t.get("building:part") != "no":
@@ -70,13 +74,17 @@ class Reader(osmium.SimpleHandler):
             kind = "water"
         elif matches(t, GREEN):
             kind = "green"
-        if not kind or (kind in ("building", "part") and buried(t)):
+        if not (kind or around) or (kind in ("building", "part") and buried(t)):
             return
         try:
             g = self._geom(WKB.create_multipolygon(a))
         except Exception:
             return
         if g is None or g.geom_type not in ("Polygon", "MultiPolygon"):
+            return
+        if around and kind not in ("building", "part"):
+            self.uses.ground(t, g)
+        if not kind:
             return
         if self.only and g.area < (self.only["min_footprint"] if kind in ("building", "part") else self.only["min_area"]):
             return
@@ -95,6 +103,15 @@ class Reader(osmium.SimpleHandler):
                    "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
             if low or windowless(t):
                 rec["bare"] = "open" if low else windowless(t)
+            if not self.only and kind == "building":
+                if low:
+                    rec["u"] = "entrance"
+                elif b == "train_station" and (parse_height({"height": t.get("layer")}) or 0) >= 1 and g.area > 600:
+                    rec["u"] = "platforms"
+                else:
+                    self.uses.note(t, rec)
+            if made(t, g) and not self.only and rec["z0"] == 0:
+                rec["u"] = made(t, g)
             if t.get("building:material") == "grass":
                 rec["m"] = "grass"
             # a roof that is round from the ground up: a glasshouse
@@ -118,6 +135,8 @@ def with_parts(outlines, parts):
                   if g.contains(parts[i][1].representative_point())]
         if inside and shapely.union_all(inside).intersection(g).area >= 0.8 * g.area:
             continue
+        if inside and "u" in rec:  # mapped in 3D, at least a part of it: leave the shape to that
+            rec = {k: v for k, v in rec.items() if k != "u"} | {"h": rec["h"] or 9.0}
         out.append((rec, g))
     return out + parts
 
@@ -149,6 +168,7 @@ def main():
     ap.add_argument("--boundary", help="country outline GeoJSON (EPSG:4326): keeps neighbours out")
     ap.add_argument("--region", nargs=4, type=float, help="build only tiles in this box, in metres")
     ap.add_argument("--only", choices=["island"])
+    ap.add_argument("--code", default="", help="the country (ISO 3166-1), for the shapes of its temples")
     a = ap.parse_args()
     w, s, e, n = a.bbox
     p = Proj(*(a.origin or ((w + e) / 2, (s + n) / 2)))
@@ -163,8 +183,12 @@ def main():
         x0, y0, x1, y1 = clip.bounds
     shapely.prepare(clip)
 
-    r = Reader(p, clip, a.only)
+    r = Reader(p, clip, a.only, a.code)
     r.apply_file(a.pbf, locations=True)
+    r.uses.settle(r.buildings)
+    for rec, _ in r.buildings:
+        if "u" in rec:
+            rec["cc"] = a.code
 
     if a.land:
         feats = json.load(open(a.land))["features"]

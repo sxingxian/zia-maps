@@ -17,16 +17,19 @@ get d_17f5382f26140b1fdae0ba2ef6239d2f "$D/hdb.csv"       # HDB Property Informa
 get d_7e8ecc485c30c0f22eb323f02b9075f1 "$D/carpark.geojson"  # HDB Car Parks Outlines
 get d_3f172c6feb3f4f92a2f47d93eed2908a "$D/busstop.geojson"  # LTA Bus Stop
 get d_44cc2bba6131f9057fb92f367eba69ed "$D/signal.geojson"   # LTA Traffic Signal Aspect
+get d_90d86daa5bfaa371668b84fa5f01424f "$D/plan.geojson"    # URA Master Plan 2019 Land Use: 175 MB
 # one feature a line, so a big file need not be held in memory
 ogr2ogr -f GeoJSONSeq -select TYP_CD -lco COORDINATE_PRECISION=7 "$D/lane.geojsonl" "$D/lane.geojson"
 ogr2ogr -f GeoJSONSeq -select Description -lco COORDINATE_PRECISION=7 "$D/kerb.geojsonl" "$D/kerb.geojson"
 ogr2ogr -f GeoJSONSeq -select OBJECTID -lco COORDINATE_PRECISION=7 "$D/carpark.geojsonl" "$D/carpark.geojson"
 ogr2ogr -f GeoJSONSeq -select BUS_STOP_NUM -lco COORDINATE_PRECISION=7 "$D/busstop.geojsonl" "$D/busstop.geojson"
 ogr2ogr -f GeoJSONSeq -select TYP_NAM,BEARG_NUM -lco COORDINATE_PRECISION=7 "$D/signal.geojsonl" "$D/signal.geojson"
-rm "$D"/{lane,kerb,carpark,busstop,signal}.geojson
+ogr2ogr -f GeoJSONSeq -select LU_DESC -lco COORDINATE_PRECISION=7 -explodecollections "$D/plan.geojsonl" "$D/plan.geojson" \
+  -where "LU_DESC IN ('PLACE OF WORSHIP', 'EDUCATIONAL INSTITUTION', 'HEALTH & MEDICAL CARE', 'CIVIC & COMMUNITY INSTITUTION', 'HOTEL', 'BUSINESS 1', 'BUSINESS 2', 'COMMERCIAL')"
+rm "$D"/{lane,kerb,carpark,busstop,signal,plan}.geojson
 # a cut-short or changed file must stop the build, not make an empty map
 lanes=$(wc -l < "$D/lane.geojsonl"); kerbs=$(wc -l < "$D/kerb.geojsonl"); blocks=$(wc -l < "$D/hdb.csv"); parks=$(wc -l < "$D/carpark.geojsonl")
-stops=$(wc -l < "$D/busstop.geojsonl"); signals=$(wc -l < "$D/signal.geojsonl")
-echo "$lanes painted lines, $kerbs kerbs, $blocks blocks, $parks car park outlines, $stops bus stops, $signals signals"
-[ "$lanes" -gt 200000 ] && [ "$kerbs" -gt 100000 ] && [ "$blocks" -gt 10000 ] && [ "$parks" -gt 20000 ] && [ "$stops" -gt 4000 ] && [ "$signals" -gt 30000 ]
+stops=$(wc -l < "$D/busstop.geojsonl"); signals=$(wc -l < "$D/signal.geojsonl"); plan=$(wc -l < "$D/plan.geojsonl")
+echo "$lanes painted lines, $kerbs kerbs, $blocks blocks, $parks car park outlines, $stops bus stops, $signals signals, $plan pieces of the land use plan"
+[ "$lanes" -gt 200000 ] && [ "$kerbs" -gt 100000 ] && [ "$blocks" -gt 10000 ] && [ "$parks" -gt 20000 ] && [ "$stops" -gt 4000 ] && [ "$signals" -gt 30000 ] && [ "$plan" -gt 10000 ]
 head -1 "$D/hdb.csv" | grep -q "blk_no,street,max_floor_lvl"

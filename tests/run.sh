@@ -32,6 +32,7 @@ assert [b["h"] for b in bs if b.get("bare") == "open"] == [4.5]
 assert any(b["z0"] == 20 and b["c"] == "#8899aa" for b in bs)    # tower part on its podium
 assert not any(b["h"] == 120 and b["z0"] == 0 for b in bs)       # covered outline replaced by parts
 assert sum(1 for b in bs if b["r"] == "dome") == 1
+assert sorted(b["u"] for b in bs if "u" in b) == ["entrance", "mosque"]
 assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left out
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])
@@ -83,6 +84,8 @@ line = lambda pts, **p: json.dumps({"type": "Feature", "properties": p, "geometr
 open(f"{t}/open/lane.geojsonl", "w").writelines([line([(-300, -5), (300, -5)], TYP_CD="B"), line([(-300, -8), (300, -8)], TYP_CD="I"), line([(0, 0), (9, 9)], TYP_CD="NEW")])
 open(f"{t}/open/kerb.geojsonl", "w").writelines([line([(-300, -10), (300, -10)], Description="At-grade"), line([(-300, 600), (300, 600)], Description="1st level elevated")])
 open(f"{t}/open/carpark.geojsonl", "w").write(line([(0, 0), (9, 9)], OBJECTID=1))
+ring = [[x0 + x * m, y0 + y * m] for x, y in [(690, 390), (760, 390), (760, 460), (690, 460), (690, 390)]]
+open(f"{t}/open/plan.geojsonl", "w").write(json.dumps({"type": "Feature", "properties": {"LU_DESC": "PLACE OF WORSHIP"}, "geometry": {"type": "Polygon", "coordinates": [ring]}}) + "\n")
 open(f"{t}/open/hdb.csv", "w").write("blk_no,street,max_floor_lvl,residential,multistorey_carpark\n123A,TOA PAYOH CTRL,21,Y,N\n")
 spot = lambda x, y, **p: json.dumps({"type": "Feature", "properties": p, "geometry": {"type": "Point", "coordinates": [x0 + x * m, y0 + y * m]}}) + "\n"
 open(f"{t}/open/busstop.geojsonl", "w").write(spot(40, 9, BUS_STOP_NUM="1"))
@@ -96,8 +99,8 @@ t = sys.argv[1]
 from detail import MATERIALS, address, digits, open_data
 from geo import Proj
 assert address("12a", "Upper Bukit Timah Road") == ("12A", "UPP BT TIMAH RD")
-marks, kerbs, blocks, outlines, stops, signals = open_data(f"{t}/open", Proj(103.85, 1.3))
-assert len(outlines) == len(stops) == 1 and [k for _, k in signals] == [("Ground Signal", 90), ("Pedestrian Signal", 180)]
+marks, kerbs, blocks, outlines, stops, signals, plan = open_data(f"{t}/open", Proj(103.85, 1.3))
+assert len(outlines) == len(stops) == 1 and [k for _, k in plan] == ["PLACE OF WORSHIP"] and [k for _, k in signals] == [("Ground Signal", 90), ("Pedestrian Signal", 180)]
 assert len(marks) == 3 and len(kerbs) == 1, "a kerb up on a flyover does not lie on the ground"
 assert set("0123456789ABCD") <= digits().keys()
 found, high = set(), 0

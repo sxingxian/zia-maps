@@ -22,7 +22,7 @@ from mesh import MeshBuf
 # Base colours here are for previews; buildings take their colour from COLOR_0.
 GROUND = {"land": (0.93, 0.92, 0.89), "green": (0.62, 0.78, 0.55), "water": (0.55, 0.75, 0.86),
           "road": (0.80, 0.80, 0.82), "road_major": (0.98, 0.86, 0.62)}
-MATERIALS = [*GROUND, *WALL_MATS, "roof", "roof_pitched", "plant", "lamp"]
+MATERIALS = [*GROUND, *WALL_MATS, "wall_dark", "roof", "roof_pitched", "plant", "lamp"]
 # Ground layers sit a little apart so they don't flicker; coarser levels need bigger gaps.
 LAYER_Z = {"land": 0.0, "green": 0.04, "water": 0.06, "road": 0.10, "road_major": 0.14}
 Z_SCALE = {"street": 1, "area": 3, "island": 20}
@@ -127,7 +127,7 @@ def no_shared_roofs(buildings):
     for i in order:
         rec, p = buildings[i]
         same = [buildings[j][1] for j in tree.query(p, predicate="intersects")
-                if j in kept and abs(buildings[j][0]["h"] - rec["h"]) < 0.5]
+                if j in kept and abs(buildings[j][0]["h"] - rec["h"]) < 0.5 and not rec.get("u")]
         if same:
             rest = p.difference(shapely.union_all(same))
             if rest.area < 1:

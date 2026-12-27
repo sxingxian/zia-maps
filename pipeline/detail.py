@@ -8,6 +8,7 @@ in place of build.py's street level. DATA holds what fetch_detail.sh fetched fro
   hdb.csv        floors and use of every public housing block (HDB)
   carpark.geojsonl  outlines of the car parks of public housing (HDB)
   busstop.geojsonl, signal.geojsonl  every bus stop and traffic signal (LTA)
+  plan.geojsonl  what each piece of land is for (URA's Master Plan)
 
 On top of the plain street level: roads as wide as their lanes, painted lines, kerbs, pavements, zebra crossings,
 car parks with their bays (carparks.py), covered walkways, courts, pools, playgrounds and lawns, and housing blocks with their true floors,
@@ -33,11 +34,13 @@ import build
 import carparks
 import fixtures
 import landmarks
+import shapes
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Doors, Proj, building_style, buried, colour, entrance,
                  min_height, parse_height, roof, windowless)
 from mesh import MeshBuf
+from uses import PLAN, Uses, made
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = LODS["street"]["tile"]
@@ -107,8 +110,9 @@ class Layer:
 
 
 class Reader(osmium.SimpleHandler):
-    def __init__(self, proj, blocks):
+    def __init__(self, proj, blocks, code=""):
         super().__init__()
+        self.uses = Uses(proj, code)
         self.p, self.blocks = proj, blocks
         self.buildings, self.parts, self.roads, self.trees, self.rows, self.zebras = [], [], [], [], [], []
         self.pavilions, self.benches = [], []
@@ -132,6 +136,8 @@ class Reader(osmium.SimpleHandler):
             self.pavilions.append(Point(self.p(n.location.lon, n.location.lat)))
         elif t.get("railway") == "subway_entrance":
             self.doors.add(*self.p(n.location.lon, n.location.lat))
+        elif t.get("amenity") == "place_of_worship":
+            self.uses.node(t, *self.p(n.location.lon, n.location.lat))
         elif t.get("amenity") == "bench" and "level" not in t:
             self.benches.append(Point(self.p(n.location.lon, n.location.lat)))
 
@@ -196,7 +202,8 @@ class Reader(osmium.SimpleHandler):
             kind = "green"
         elif t.get("landuse") == "residential":
             kind = "estate"
-        if not kind:
+        around = kind != "building" and Uses.is_ground(t)
+        if not kind and not around:
             return
         try:
             g = self._geom(WKB.create_multipolygon(a))
@@ -209,6 +216,10 @@ class Reader(osmium.SimpleHandler):
         if kind == "building":
             self._building(t, g)
             return
+        if around:
+            self.uses.ground(t, g)
+            if not kind:
+                return
         self.areas[kind].append((g, t.get("leisure") if kind == "play" else t.get("sport", "").split(";")[0]))
         if kind == "green" and matches(t, WOODED):
             self.areas["wood"].append((g, None))
@@ -231,6 +242,15 @@ class Reader(osmium.SimpleHandler):
             rec |= {"s": "block", "h": DECK + (int(known["max_floor_lvl"]) - 1) * FLOOR + .6, "z0": 0, "no": t["addr:housenumber"]}
         elif whole and (known and known["multistorey_carpark"] == "Y" or carparks.decked(t, g.area)):
             rec |= {"s": "carpark", "z0": 0}
+        elif whole:
+            if low:
+                rec["u"] = "entrance"
+            elif b in ("train_station", "transportation") and g.area > 600:
+                rec["station"] = True
+            else:
+                self.uses.note(t, rec)
+        if made(t, g) and not rec["z0"]:
+            rec["u"] = made(t, g)
         rec["h"] = round(rec["h"], 1)
         rec["z0"] = round(max(min(rec["z0"], rec["h"] - 1), 0), 1)
         (self.buildings if whole else self.parts).append((rec, g))
@@ -254,7 +274,8 @@ def open_data(folder, proj):
     with open(os.path.join(folder, "hdb.csv"), encoding="utf-8-sig") as f:
         blocks = {address(r["blk_no"], r["street"]): r for r in csv.DictReader(f)}
     signals = [(g, (p.get("TYP_NAM"), p.get("BEARG_NUM"))) for g, p in lines("signal.geojsonl", "Point")]
-    return marks, kerbs, blocks, [g for g, _ in lines("carpark.geojsonl")], [g for g, _ in lines("busstop.geojsonl", "Point")], signals
+    plan = [(g, p["LU_DESC"]) for g, p in lines("plan.geojsonl", "Polygon") if p.get("LU_DESC") in PLAN]
+    return marks, kerbs, blocks, [g for g, _ in lines("carpark.geojsonl")], [g for g, _ in lines("busstop.geojsonl", "Point")], signals, plan
 
 
 # --- small shapes ---
@@ -461,9 +482,12 @@ class Country:
         self.features = f = json.load(gzip.open(a.features, "rt"))
         self.out = a.out
         proj = Proj(*f["origin"])
-        marks, kerbs, blocks, outlines, stops, signals = open_data(a.data, proj)
-        r = Reader(proj, blocks)
+        marks, kerbs, blocks, outlines, stops, signals, plan = open_data(a.data, proj)
+        r = Reader(proj, blocks, a.code)
         r.apply_file(a.pbf, locations=True)
+        r.uses.settle(r.buildings, plan)
+        for rec, _ in r.buildings:
+            rec["cc"] = a.code
         found = []
         for rec, g in with_parts(r.buildings, r.parts):
             for p in as_polys(g):
@@ -492,6 +516,9 @@ class Country:
             ground, raised = bridges.pieces(w)
             self.tracks += [(g, w) for g in ground]
             high_rails += [(p, z, w["w"] / 2, w) for p, z in raised]
+        high = [(LineString(q), float(np.interp(.5, np.linspace(0, 1, len(z)), z))) for p, zs, _, _ in high_rails
+                for q, z in ((p[k:k + 2], zs[k:k + 2]) for k in range(len(p) - 1))]
+        self.platforms(high)
         self.tracks, self.outlines = Layer(self.tracks), Layer([(g, None) for g in r.outlines])
         self.roads, self.paths = Layer(down[False]), Layer(down[True])
         self.decks = bridges.Decks(up[False] + up[True] + high_rails)
@@ -524,6 +551,18 @@ class Country:
         print("detail:", {"buildings": len(found), "blocks": sum(rec["s"] == "block" for rec, _ in r.buildings), "blocks known": len(blocks),
                           "marks": len(marks), "on flyovers": len(on), "raised": len(self.decks.found), "kerbs": len(kerbs), "zebras": len(r.zebras),
                           "bus stops": len(stops), "signals": len(signals)}, flush=True)
+
+    def platforms(self, high):
+        """Find the stations a viaduct runs through, and give each the rails in it."""
+        tree = shapely.STRtree([g for g, _ in high])
+        for p, rec in self.buildings.items:
+            if not rec.get("station"):
+                continue
+            inside = [(high[k][0], high[k][1]) for k in tree.query(p, predicate="intersects") if high[k][1] > 3 and high[k][0].intersection(p).length > 4]
+            if sum(g.length for g, _ in inside) > 40:
+                merged = shapely.line_merge(shapely.union_all([g for g, _ in inside]))
+                rec["u"] = "platforms"
+                rec["rails"] = [(g, min(z for q, z in inside if q.distance(g) < .1)) for g in getattr(merged, "geoms", [merged])]
 
     def tiles(self):
         x0, y0, x1, y1 = self.features.get("tiles_m") or self.features["bbox_m"]
@@ -634,6 +673,8 @@ class Country:
                 add_block(bufs, rec, p, self.glyphs)
             elif rec["s"] == "carpark":
                 add_carpark(bufs, rec, p)
+            elif rec.get("rails"):
+                shapes.platforms(bufs, rec, p, tracks=rec["rails"])
             else:
                 add_building(bufs, rec, p, "street")
 
@@ -735,6 +776,7 @@ def main():
     ap.add_argument("--features", required=True)
     ap.add_argument("--data", required=True)
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--code", default="SG")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     ap.add_argument("--tiles", nargs=4, type=int, metavar=("I0", "J0", "I1", "J1"), help="only these, for a trial")
     a = ap.parse_args()
