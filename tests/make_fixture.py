@@ -75,6 +75,8 @@ node(-350, 600, {"railway": "station", "name": "Town", "note": "Opening date: 20
 way([(-500, 610), (-300, 610)], {"railway": "subway", "tunnel": "yes"})
 node(-100, 600, {"railway": "station", "name": "Later"})  # not open yet: only a track being built passes it
 node(-400, 612, {"railway": "station", "name": "Later too", "note": "CR10. Opening date: around 2099"})  # beside a working line
+node(-440, 612, {"railway": "station", "name": "Being built", "construction": "station"})
+node(-430, 612, {"railway": "station", "name": "Planned", "proposed:railway": "station"})
 way([(-100, 500), (-100, 700)], {"railway": "construction", "construction": "subway"})
 node(-420, 520, {"highway": "bus_stop", "name": "Opp Town Station"})
 node(-419, 521, {"highway": "bus_stop"})  # mapped twice
