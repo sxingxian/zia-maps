@@ -2,6 +2,7 @@
 import colorsys, math
 
 import numpy as np
+import shapely
 
 # Local metres around the country's origin: x east, y north. Ellipsoidal (WGS84) Mercator,
 # true scale at the origin's latitude, shifted so the origin is (0, 0). Mercator is conformal,
@@ -105,6 +106,53 @@ def windowless(tags):
             or tags.get("building:levels") == "0" or tags.get("power") in ("substation", "generator", "transformer")):
         return "plain"
     return None
+
+
+def _number(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def buried(tags):
+    """Is this building under the ground? Metro stations are mapped as buildings, with their whole outline. A layer below
+    0 alone does not say so: houses down a slope and stations under a bridge have it too."""
+    where, layer = tags.get("location"), _number(tags.get("layer")) or 0
+    if where:
+        return where == "underground"
+    levels, below = _number(tags.get("building:levels")), _number(tags.get("building:levels:underground")) or 0
+    station = tags.get("building") == "train_station" or tags.get("railway") == "station" or tags.get("station") == "subway"
+    return layer < 0 and (levels == 0 or (levels is None and below > 0) or (layer <= -2 and station))
+
+
+ENTRANCE = 4.5  # metres
+
+
+def entrance(tags, area):
+    """The height of a metro entrance, or None when it is a station above the ground. For a building beside a `subway_entrance`."""
+    if (tags.get("building") not in ("train_station", "subway_entrance", "transportation") or area > 1500
+            or "station" in (tags.get("railway"), tags.get("public_transport")) or (_number(tags.get("layer")) or 0) > 0
+            or (_number(tags.get("building:levels")) or 0) > 1):
+        return None
+    h = parse_metres(tags.get("height"))
+    return ENTRANCE if h is None or h < 2 else h if h <= 8 else None
+
+
+class Doors:
+    """Where people go down to a metro, for looking up which buildings stand over one."""
+    REACH = 10  # metres
+
+    def __init__(self):
+        self.at = {}
+
+    def add(self, x, y):
+        self.at.setdefault((x // 50, y // 50), []).append((x, y))
+
+    def by(self, g):
+        x0, y0, x1, y1 = (v // 50 for v in g.buffer(self.REACH).bounds)
+        return any(g.distance(shapely.Point(p)) <= self.REACH for i in range(int(x0), int(x1) + 1) for j in range(int(y0), int(y1) + 1)
+                   for p in self.at.get((i, j), ()))
 
 
 def building_style(tags, h):

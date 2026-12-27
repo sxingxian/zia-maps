@@ -35,7 +35,7 @@ import fixtures
 import landmarks
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
-from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Proj, building_style, colour,
+from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Doors, Proj, building_style, buried, colour, entrance,
                  min_height, parse_height, roof, windowless)
 from mesh import MeshBuf
 
@@ -112,6 +112,7 @@ class Reader(osmium.SimpleHandler):
         self.p, self.blocks = proj, blocks
         self.buildings, self.parts, self.roads, self.trees, self.rows, self.zebras = [], [], [], [], [], []
         self.pavilions, self.benches = [], []
+        self.doors = Doors()
         self.wheels = []
         self.rails, self.outlines = [], []  # railways above the ground, and the outlines of bridges
         self.areas = {k: [] for k in ("green", "wood", "water", "pool", "pitch", "play", "park", "estate", "plaza")}
@@ -129,6 +130,8 @@ class Reader(osmium.SimpleHandler):
             self.zebras.append(Point(self.p(n.location.lon, n.location.lat)))
         elif t.get("amenity") == "shelter" and t.get("shelter_type") != "public_transport":
             self.pavilions.append(Point(self.p(n.location.lon, n.location.lat)))
+        elif t.get("railway") == "subway_entrance":
+            self.doors.add(*self.p(n.location.lon, n.location.lat))
         elif t.get("amenity") == "bench" and "level" not in t:
             self.benches.append(Point(self.p(n.location.lon, n.location.lat)))
 
@@ -174,6 +177,8 @@ class Reader(osmium.SimpleHandler):
                 pass
             return
         if t.get("building", "no") != "no" or t.get("building:part", "no") != "no":
+            if buried(t):
+                return
             kind = "building"
         elif t.get("leisure") == "swimming_pool":
             kind = "pool"
@@ -210,13 +215,15 @@ class Reader(osmium.SimpleHandler):
 
     def _building(self, t, g):
         b = t.get("building") or t.get("building:part")
-        h = parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
+        low = entrance(t, g.area)
+        low = low if low and self.doors.by(g) else None
+        h = low or parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
         shape_, rh = roof(t)
         rec = {"h": h, "z0": min_height(t), "s": building_style(t, h), "c": colour(t.get("building:colour")),
                "rc": colour(t.get("roof:colour")), "r": shape_, "rh": rh, "m": t.get("building:material"),
                # a roof that is round from the ground up: a glasshouse
                "shell": t.get("roof:shape") in ("round", "dome") and (parse_height({"height": t.get("roof:height", "0")}) or 0) >= h > 15}
-        rec["bare"] = windowless(t)
+        rec["bare"] = "open" if low else windowless(t)
         rec["pavilion"] = t.get("amenity") == "shelter" and g.area < 130
         whole = t.get("building", "no") != "no"
         known = self.blocks.get(address(t.get("addr:housenumber", ""), t.get("addr:street", ""))) if whole else None
