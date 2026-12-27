@@ -6,7 +6,7 @@ on:
     - cron: "0 20 3 * *" # 04:00 Singapore time on the 4th, after the maps
   workflow_dispatch:
   pull_request:
-    paths: [roads/**, bus/lines.py, .github/workflows/roads.yml]
+    paths: [roads/**, bus/lines.py, bus/trains.py, .github/workflows/roads.yml]
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,17 @@ jobs:
           path: area.osm.pbf
           key: roads-${{ matrix.code }}-${{ steps.month.outputs.key }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
       - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
+      - name: The roads of the bus lines, and the trains # Singapore's bus service gives only the stops
+        if: matrix.code == 'SG'
+        shell: bash
+        run: |
+          python bus/lines.py area.osm.pbf -o lines | tee -a "$GITHUB_STEP_SUMMARY"
+          for wait in 0 20 60 120; do # LTA MRT Station Exit
+            sleep $wait
+            url=$(curl -fsSL https://api-open.data.gov.sg/v1/public/api/datasets/d_b39d3a0871985372d7e1637193335da5/poll-download | jq -r '.data.url // empty') || continue
+            curl -fsSL -o exits.geojson "$url" && break
+          done
+          python bus/trains.py area.osm.pbf exits.geojson -o lines | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build
         shell: bash # stops when the first part of a pipe fails
         env:
@@ -46,10 +57,6 @@ jobs:
         run: |
           echo "VERSION=$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           python roads/build.py "$CODE" area.osm.pbf --version "$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER" -o out | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: The roads of the bus lines # Singapore's bus service gives only the stops
-        if: matrix.code == 'SG'
-        shell: bash
-        run: python bus/lines.py area.osm.pbf -o lines | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publish
         if: github.event_name != 'pull_request'
         env:
