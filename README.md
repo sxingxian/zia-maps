@@ -99,6 +99,10 @@ and the app asks for the times. Hong Kong's green minibuses ("GMB-1") and MTR bu
 For Taipei and New Taipei `bus/taipei.py` does the same, and adds `at.json`, with which our server finds a stop in the
 times that the two cities publish in one piece.
 
+`bus/trains.py` writes the train lines, stations and exits of Singapore, Hong Kong, Taipei and Kuala Lumpur from
+OpenStreetMap (release `trains-<country>-<version>`, made by the workflow of the roads). How long a train takes comes
+from the length of its track; how often it comes is written in the script, with where that was read.
+
 To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
 
 ## Roads

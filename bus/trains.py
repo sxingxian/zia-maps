@@ -43,13 +43,15 @@ COUNTRIES = {
         **{no: (no, f"Light Rail {no}", LRT, every) for no, every in {"505": [8, 14], "507": [8, 15], "610": [10, 14], "614": [16, 18], "614P": [11, 14], "615": [16, 20],
                                                                     "615P": [11, 15], "705": [6, 9], "706": [6, 9], "751": [9, 12], "761P": [7, 12]}.items()},
     }},
-    # around Taipei only: Kaohsiung's lines have the same letters
+    # around Taipei only: Kaohsiung's lines have the same letters. The minutes: metro.taipei, ntmetro.com.tw and Wikipedia; whole
+    # trips were compared with the operators' (Bannan 50 min, Wenhu 48, Tamsui-Xinyi 55, Zhonghe-Xinlu 50 and 40)
     "TW": {"box": (121.1, 24.9, 121.7, 25.25), "from": SIX, "back": {"BL"}, "lines": {
         "BL": ("BL", "Bannan Line", TAIPEI, [5, 7]), "BR": ("BR", "Wenhu Line", TAIPEI, [3, 7]), "R": ("R", "Tamsui-Xinyi Line", TAIPEI, [5, 7]),
         "捷運紅線 (新北投支線)": ("R", "Xinbeitou Branch", TAIPEI, [8, 10]), "G": ("G", "Songshan-Xindian Line", TAIPEI, [5, 7]),
         "O": ("O", "Zhonghe-Xinlu Line", {"speed": 42, "stop": 45}, [6, 9]), "Y": ("Y", "Circular Line", TAIPEI, [6, 9]), "A": ("A", "Airport MRT", {"speed": 55, "stop": 50}, [15, 15]),
         "V": ("V", "Danhai Light Rail", LRT, [6, 10]), "LB": ("LB", "Sanying Line", {"speed": 42, "stop": 45}, [6, 8]),
     }},
+    # myrapid.com.my and kliaekspres.com. Without KTM: its trains come once or twice an hour, so a usual wait would mislead
     "MY": {"box": (101.2, 2.6, 102.1, 3.5), "from": SIX, "lines": {
         "KJ": ("KJ", "Kelana Jaya Line", KL, [3, 7]), "AG": ("AG", "Ampang Line", KL, [6, 10]), "SP": ("SP", "Sri Petaling Line", KL, [6, 10]),
         "9": ("KG", "Kajang Line", KL, [5, 10]), "12": ("PY", "Putrajaya Line", KL, [5, 10]), "MR": ("MR", "KL Monorail", LRT, [7, 10]),
