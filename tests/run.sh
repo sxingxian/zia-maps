@@ -65,6 +65,9 @@ assert set(m["lods"]) == {"island", "area", "street"}
 sys.path.insert(0, "../tests"); from packtiles import tiles_of
 trees = [tr for tile in tiles_of(f"{t}/release", "street") for tr in tile.get("trees", [])]
 assert len(trees) > 100, len(trees)                               # mapped + park + street trees
+signs = lambda lod, kind: [[s[0], *s[3:]] for tile in tiles_of(f"{t}/release", lod) for s in tile.get(kind, [])]
+assert signs("area", "stations") == [["Town", [["CC1", "#fa9e0d"], ["NS1", "#dc241f"]]]], signs("area", "stations")
+assert signs("street", "stops") == [["Opp Town Station"]] and not signs("street", "stations"), signs("street", "stops")
 on_pitch = [tr for tr in trees if -50 < tr[0] < 70 and 700 < tr[1] < 780]
 assert not on_pitch, on_pitch[:3]                                 # open fields stay open
 assert m["attribution"].startswith("©") and "data.gov.sg" not in m["attribution"]
@@ -116,7 +119,9 @@ for g in glob.glob(f"{t}/detail/tiles/*.glb"):
                 high = max(high, j["accessors"][p["attributes"]["POSITION"]]["max"][1])
 assert {"pave", "paint", "wall_corridor", "wall_gable", "wall_plain", "lamp", "road_major", "green"} <= found, found
 assert abs(high - (3.2 + 20 * 2.8 + .6)) < .2, high  # its true 21 floors, not the map's 12
-trees = [x for f in json.load(open(f"{t}/detail/street.json"))["tiles"] for x in f.get("trees", [])]
+tiles = json.load(open(f"{t}/detail/street.json"))["tiles"]
+assert [s[0] for f in tiles for s in f.get("stops", [])] == ["Opp Town Station"]
+trees = [x for f in tiles for x in f.get("trees", [])]
 assert len(trees) > 100 and not [x for x in trees if -50 < x[0] < 70 and 700 < x[1] < 780], "open fields stay open"
 PY
 

@@ -40,6 +40,7 @@ from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Doors, Proj, building_style, buried, colour, entrance,
                  finished, min_height, parse_height, roof, roof_colour, windowless)
 from mesh import MeshBuf
+from stops import inside
 from uses import PLAN, Uses, made
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -695,7 +696,8 @@ class Country:
         trees = self.plant(i, j, tb, blocked, solid, A["wood"], estate.intersection(green), roads)
         if trees:
             entry["trees"] = trees
-        return entry
+        here = inside(self.features["stops"], i, j, T)
+        return {**entry, **({"stops": here} if here else {})}
 
     def furnish(self, bufs, tb, roads, asphalt, solid):
         """Draw what stands along the streets of a tile; gives the ground to keep free of trees."""

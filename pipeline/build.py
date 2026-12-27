@@ -17,6 +17,7 @@ import landmarks
 from buildings import WALL_MATS, add_building
 from geo import LODS, MAJOR, ROADS, level_rank
 from mesh import MeshBuf
+from stops import inside
 
 # Material names are the contract with the app, which restyles each one (and draws windows on wall_*).
 # Base colours here are for previews; buildings take their colour from COLOR_0.
@@ -210,10 +211,14 @@ def build_lod(feat, lod, out_dir):
             except Exception as e:
                 raise RuntimeError(f"{lod} tile {i},{j} failed") from e
             if entry:
-                tiles.append(entry)
+                here = inside(feat[HOLDS[lod]], i, j, T) if lod in HOLDS else []
+                tiles.append({**entry, **({HOLDS[lod]: here} if here else {})})
     json.dump({"lod": lod, "tile": T, "block": cfg["block"], "tiles": tiles},
               open(os.path.join(out_dir, f"{lod}.json"), "w"), separators=(",", ":"))
     return tiles
+
+
+HOLDS = {"area": "stations", "street": "stops"}  # the signs a tile of each level brings
 
 
 def build_tile(d, lod, cfg, zs, T, i, j, bpts, ground, rtree, nodes, out_dir):
