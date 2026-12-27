@@ -207,7 +207,8 @@ class Uses:
             rec["s"] = building_style({**t, "building": "civic" if kind in ("sports_hall", "museum", "stadium") else kind}, rec["h"])
         if kind == "stadium":
             covered = t.get("covered") == "yes" or re.search(r"indoor|arena|dome|hall", t.get("name", ""), re.I) or rec.get("r") in ("dome", "round")
-            wide = math.sqrt(g.area) > 85 or g.interiors if g.geom_type == "Polygon" else True
+            r = shapely.minimum_rotated_rectangle(g).exterior.coords
+            wide = min(math.dist(r[0], r[1]), math.dist(r[1], r[2])) > 70  # room for a pitch inside
             rec["u"] = "hall" if covered else "stadium" if wide else "stand"
         elif kind == "grandstand":
             rec["u"] = "stand"

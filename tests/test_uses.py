@@ -65,6 +65,7 @@ class Uses_(unittest.TestCase):
         house = settle([({"building": "yes"}, box(0, 0, 6, 18))], plan=[(box(-1, -1, 7, 20), "COMMERCIAL")])[0]
         self.assertEqual(house["s"], "house")
         self.assertEqual(settle([({"building": "yes", "leisure": "stadium"}, Point(0, 0).buffer(90))])[0]["u"], "stadium")
+        self.assertEqual(settle([({"building": "yes", "leisure": "stadium"}, box(0, 0, 150, 24))])[0]["u"], "stand")
         self.assertIsNone(made({"building": "yes", "man_made": "storage_tank"}, box(0, 0, 90, 9)))
         self.assertEqual(made({"building": "yes", "man_made": "storage_tank"}, Point(0, 0).buffer(9)), "tank")
 
