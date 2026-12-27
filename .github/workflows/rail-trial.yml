@@ -25,7 +25,7 @@ jobs:
           key: roads-${{ matrix.code }}-${{ env.MONTH }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
       - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
       - run: |
-          osmium tags-filter area.osm.pbf r/route=subway,light_rail,monorail,train,tram nw/railway=station,halt,stop,tram_stop,subway_entrance,train_station_entrance n/public_transport=station,stop_position w/railway=subway,light_rail,monorail,rail -o rail-$CODE.osm.pbf
+          osmium tags-filter area.osm.pbf r/public_transport=stop_area r/route=subway,light_rail,monorail,train,tram nw/railway=station,halt,stop,tram_stop,subway_entrance,train_station_entrance n/public_transport=station,stop_position w/railway=subway,light_rail,monorail,rail -o rail-$CODE.osm.pbf
           ls -la rail-*
           gh release view rail-trial > /dev/null || gh release create rail-trial --prerelease --latest=false --title "Rail trial" --notes "Railways only, for trying bus/trains.py. © OpenStreetMap contributors (ODbL)."
           gh release upload rail-trial --clobber rail-$CODE.osm.pbf
