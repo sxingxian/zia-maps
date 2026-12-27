@@ -166,7 +166,7 @@ def read(pbf, lines=LINES, box=COUNTRIES["SG"]["box"]):
             codes[key(plain(said(o.tags)))] += [(at, c) for c in re.findall(r"\b[A-Z]{1,2}\d{1,2}[A-Z]?\b", o.tags.get("ref", ""))]
     out = []
     for i, ref, colour, its, ways in routes:
-        its = [(english.get(stops[s][0], stops[s][0]), stops[s][1]) for s in its if s in stops]
+        its = [(english.get(stops[s][0], stops[s][0]), stops[s][1]) for s in its if stops.get(s, [''])[0]]  # one without a name is a depot's
         if not its or not all(box[0] < x < box[2] and box[1] < y < box[3] for _, (x, y) in its[:1]):
             continue  # another city's, with the same number
         pieces = [roads[w] for w in ways if len(roads.get(w, ())) > 1]
