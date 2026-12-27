@@ -39,7 +39,7 @@ jobs:
           path: area.osm.pbf
           key: roads-${{ matrix.code }}-${{ steps.month.outputs.key }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
       - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
-      - name: The roads of the bus lines, and the trains # Singapore's bus service gives only the stops
+      - name: The roads of the bus lines, and the exits of the stations # Singapore's bus service gives only the stops
         if: matrix.code == 'SG'
         shell: bash
         run: |
@@ -49,7 +49,13 @@ jobs:
             url=$(curl -fsSL https://api-open.data.gov.sg/v1/public/api/datasets/d_b39d3a0871985372d7e1637193335da5/poll-download | jq -r '.data.url // empty') || continue
             curl -fsSL -o exits.geojson "$url" && break
           done
-          python bus/trains.py area.osm.pbf exits.geojson -o lines | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The trains
+        if: matrix.code != 'MY-EA' # it has none
+        shell: bash
+        run: |
+          exits=(); [ ! -f exits.geojson ] || exits=(--exits exits.geojson)
+          python bus/trains.py "$CODE" area.osm.pbf -o trains "${exits[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ ! -d lines ] || cp trains/trains.json lines/ # where test apps before January 2027 look for it
       - name: Build
         shell: bash # stops when the first part of a pipe fails
         env:
@@ -69,7 +75,13 @@ jobs:
             gh release create "bus-$code-$VERSION" lines/* --latest=false --title "Roads of the bus lines $CODE $VERSION" \
               --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
           fi
+          if [ -d trains ]; then
+            gh release create "trains-$code-$VERSION" trains/* --latest=false --title "Trains $CODE $VERSION" \
+              --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
+          fi
           # Phones may still be fetching the one before: keep two.
-          gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
-            --jq "[.[] | select(.tagName | test(\"^roads-$code-[0-9]\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
-            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          for kind in roads trains; do
+            gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
+              --jq "[.[] | select(.tagName | test(\"^$kind-$code-[0-9]\"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName" |
+              while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          done

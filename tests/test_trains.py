@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from trains import LINES, along, build, fill, join, plain
+from trains import COUNTRIES, LINES, along, build, fill, join, plain, said, whole
 
 K = 1 / 111.32  # a kilometre at the equator, in degrees
 at = lambda x, y=0: (x * K, y * K)
@@ -63,6 +63,22 @@ class Trains(unittest.TestCase):
     def test_names_and_a_track_that_is_not_theirs(self):
         self.assertEqual([plain(x) for x in ("Tampines (DT32)", "Sengkang - West Loop Clockwise", "one-north")], ["Tampines", "Sengkang", "one-north"])
         self.assertIsNone(along(fill([at(0), at(1)]), [at(0), at(3)]))
+
+    def test_trains_that_go_only_a_part_are_left_out(self):
+        part, branch = (3, "TWL", "", STOPS[:2], None), (4, "TWL", "", [*STOPS[:2], ("D", at(1, 2))], None)
+        self.assertEqual([r[0] for r in whole(both("TWL", STOPS, None) + [part, branch])], [1, 2, 4])
+
+    def test_another_country_has_its_own_waits_and_exits(self):
+        lines = {k: v for k, v in COUNTRIES["HK"]["lines"].items()}
+        ends = [("A", at(0)), ("LOHAS Park", at(2))]
+        rest = [r for ref in lines if ref != "TKL" for r in both(ref, STOPS, None)]
+        found, wrong = build(both("TKL", STOPS, None) + [(3, "TKL", "", ends, None)] + rest, {}, [("A", "A1", at(0, .1)), ("B", "", at(1, .1)), ("C", "C", at(3, .1)), ("LOHAS Park", "A", at(2, .1)), ("A", "Z", at(50))], "HK")
+        self.assertEqual(wrong, [])
+        self.assertEqual({(tuple(l["every"]), l["from"]) for l in found["lines"] if l["id"] == "TKL"}, {((3, 5), 360), ((7, 12), 360)})
+        self.assertEqual(found["stations"][0][3], [["A1", 0, 90]])  # not the one of another A, far away
+
+    def test_names_in_two_scripts(self):
+        self.assertEqual([said({"name": "沙田 Sha Tin"}), said({"name": "x", "name:en": "Sha Tin"}), said({"name": "沙田"})], ["Sha Tin", "Sha Tin", "沙田"])
 
 
 if __name__ == "__main__":
