@@ -17,7 +17,7 @@ from shapely.geometry import box, shape
 from stops import TRACKS, Stops
 from uses import Uses, made
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
-                 finished, level_rank, min_height, parse_height, roof, roof_colour, windowless)
+                 finished, level_rank, meant, min_height, parse_height, roof, roof_colour, windowless)
 
 WKB = osmium.geom.WKBFactory()
 
@@ -40,7 +40,7 @@ class Reader(osmium.SimpleHandler):
         return None if g.is_empty else g
 
     def node(self, n):
-        if n.tags.get("amenity") in ("place_of_worship", "fuel") and n.location.valid() and not self.only:
+        if Uses.wants(n.tags) and n.location.valid() and not self.only:
             self.uses.node(n.tags, *self.p(n.location.lon, n.location.lat))
         if (n.tags.get("highway") == "bus_stop" or n.tags.get("railway") in ("station", "halt")) and n.location.valid() and not self.only:
             x, y = self.p(n.location.lon, n.location.lat)
@@ -81,7 +81,7 @@ class Reader(osmium.SimpleHandler):
             self.stops.add(a.tags, g.centroid.x, g.centroid.y)
 
     def area(self, a):
-        t = finished(a.tags)
+        t = meant(finished(a.tags))
         kind = None
         if t.get("railway") in ("station", "halt") and not self.only:
             self.station(a)
@@ -151,12 +151,18 @@ def with_parts(outlines, parts):
     tree = shapely.STRtree([g for _, g in parts])
     out = []
     for rec, g in outlines:
-        inside = [parts[i][1] for i in tree.query(g, predicate="intersects")
-                  if g.contains(parts[i][1].representative_point())]
+        here = [parts[i] for i in tree.query(g, predicate="intersects") if g.contains(parts[i][1].representative_point())]
+        inside = [q for _, q in here]
+        if inside and rec.get("t"):  # its name goes on the part one sees most of
+            part = max(((r, q) for r, q in here if not r.get("bare") and "u" not in r and r.get("r") in (None, "flat")),
+                       key=lambda x: x[1].length * (x[0]["h"] - x[0]["z0"]), default=None)
+            if part:
+                part[0].update({"u": "named", **{k: rec[k] for k in ("t", "way", "cc") if k in rec}, **({"mark": "police"} if rec["u"] == "police" else {})})
         if inside and shapely.union_all(inside).intersection(g).area >= 0.8 * g.area:
             continue
         if inside and "u" in rec:  # mapped in 3D, at least a part of it: leave the shape to that
-            rec = {k: v for k, v in rec.items() if k != "u"} | {"h": rec["h"] or 9.0}
+            low = min((r["h"] for r, _ in here if not r["z0"]), default=9.0)
+            rec = {k: v for k, v in rec.items() if k not in ("u", "t")} | {"h": min(rec["h"] or 9.0, low)}
         out.append((rec, g))
     return out + parts
 
@@ -206,6 +212,7 @@ def main():
     r = Reader(p, clip, a.only, a.code)
     r.apply_file(a.pbf, locations=True)
     r.uses.settle(r.buildings)
+    r.uses.face(r.buildings, [g for c, _, g in r.roads if c != "service"])
     for rec, _ in r.buildings:
         if "u" in rec:
             rec["cc"] = a.code

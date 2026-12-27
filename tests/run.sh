@@ -32,7 +32,7 @@ assert [b["h"] for b in bs if b.get("bare") == "open"] == [4.5]
 assert any(b["z0"] == 20 and b["c"] == "#8899aa" for b in bs)    # tower part on its podium
 assert not any(b["h"] == 120 and b["z0"] == 0 for b in bs)       # covered outline replaced by parts
 assert sum(1 for b in bs if b["r"] == "dome") == 1
-assert sorted(b["u"] for b in bs if "u" in b) == ["entrance", "mosque"]
+assert sorted(b["u"] for b in bs if "u" in b) == ["entrance", "mosque", "school"]
 assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left out
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])

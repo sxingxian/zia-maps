@@ -9,9 +9,9 @@ from shapely.geometry import Point, Polygon, box
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "pipeline"))
 import shapes  # noqa: E402
-from geo import Proj, finished  # noqa: E402
+from geo import Proj, finished, meant  # noqa: E402
 from mesh import MeshBuf  # noqa: E402
-from uses import Uses, faith, look, made  # noqa: E402
+from uses import Uses, faith, look, made, title  # noqa: E402
 
 
 def settle(items, code="SG", spots=(), grounds=(), plan=()):
@@ -70,6 +70,27 @@ class Uses_(unittest.TestCase):
         self.assertEqual(made({"building": "yes", "man_made": "storage_tank"}, Point(0, 0).buffer(9)), "tank")
 
 
+    def test_public_buildings(self):
+        use = lambda amenity: {"building": "yes", "amenity": amenity}
+        for amenity, want in (("police", "police"), ("fire_station", "fire"), ("community_centre", "community"), ("library", "library"), ("courthouse", "court"),
+                              ("hospital", "hospital"), ("clinic", "clinic"), ("school", "school"), ("marketplace", "market")):
+            named = {"name": "Kebun Baru Community Club"}
+            for rec in (settle([({**use(amenity), **named}, HALL)]), settle([({"building": "public", "amenity": amenity, **named}, HALL)]),
+                        settle([({"building": "yes"}, HALL), ({"building": "yes"}, box(40, 0, 60, 9))], grounds=[({"amenity": amenity, **named}, box(-9, -9, 90, 60))])):
+                self.assertEqual((rec[0]["u"], rec[0]["t"]), (want, "KEBUN BARU COMMUNITY CLUB"), amenity)
+                self.assertNotIn("t", rec[-1] if len(rec) > 1 else {})
+        post = {"amenity": "police", "name": "Bishan East Neighbourhood Police Centre"}
+        self.assertEqual(settle([({"building": "yes"}, HALL)], spots=[(post, 5, 5)])[0]["t"], "BISHAN EAST NPC")
+        for t, spot in (({"building": "yes", "building:levels": "12"}, post), ({"building": "yes", "name": "Junction 9"}, post), ({"building": "apartments"}, post),
+                        ({"building": "yes"}, {**post, "name": "Yishun Neighbourhood Police Post"})):
+            self.assertNotIn("u", settle([(t, HALL)], spots=[(spot, 5, 5)])[0], (t, spot))
+        self.assertNotIn("u", settle([(use("police"), box(0, 0, 6, 18))])[0])  # in a shophouse
+        self.assertEqual(meant({"building": "fire_station"}), {"building": "public", "amenity": "fire_station"})
+
+    def test_names_our_letters_can_write(self):
+        self.assertEqual([title({"name": n}) for n in ("École Saint-Exupéry", "Łódź", "區議會", "Toa Payoh West CC (Annex)")], ["ECOLE SAINT-EXUPERY", "LODZ", None, "TOA PAYOH WEST CC"])
+        self.assertEqual(title({"name": "東涌消防局", "name:en": "Tung Chung Fire Station"}), "TUNG CHUNG FIRE STATION")
+
     def test_petrol_station_and_building_site(self):
         roof, pumps = {"building": "roof"}, {"amenity": "fuel"}
         for rec in (settle([({**roof, **pumps}, HALL)]), settle([(roof, HALL)], spots=[(pumps, 5, 5)]), settle([(roof, HALL)], grounds=[(pumps, box(-9, -9, 60, 60))])):
@@ -92,7 +113,7 @@ class Shapes(unittest.TestCase):
                     continue  # made() lets only round ones through
                 p = translate(plan, 5000, -3000)
                 for h in (4.5, 24) if kind == "entrance" else (0, 9.5, 31):
-                    b = {"h": h, "z0": 0, "s": "civic", "c": None, "rc": None, "r": None, "n": 3 if h == 31 else 0, "cc": "SG"}
+                    b = {"h": h, "z0": 0, "s": "civic", "c": None, "rc": None, "r": None, "n": 3 if h == 31 else 0, "cc": "SG", "t": "KEBUN BARU COMMUNITY CLUB" if h else None}
                     size = []
                     for far in (False, True):
                         bufs = defaultdict(MeshBuf)
@@ -101,7 +122,7 @@ class Shapes(unittest.TestCase):
                         size.append(sum(len(buf.f) for buf in bufs.values()))
                         x0, y0, x1, y1 = p.buffer(16).bounds
                         self.assertTrue(v and all(x0 < x < x1 and y0 < y < y1 and -1 < z < 130 for x, y, z in v), (kind, name, h, far))
-                        self.assertTrue(set(bufs) <= {"wall_plain", "wall_civic", "wall_dark", "roof", "roof_pitched", "lamp"}, bufs.keys())
+                        self.assertTrue(set(bufs) <= {"wall_plain", "wall_civic", "wall_tower", "wall_dark", "roof", "roof_pitched", "plant", "lamp"}, bufs.keys())
                     self.assertLess(size[0], 6000, (kind, name))
                     self.assertLessEqual(size[1], size[0], (kind, name))
 
