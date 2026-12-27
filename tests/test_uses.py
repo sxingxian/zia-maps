@@ -9,7 +9,7 @@ from shapely.geometry import Point, Polygon, box
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "pipeline"))
 import shapes  # noqa: E402
-from geo import Proj  # noqa: E402
+from geo import Proj, finished  # noqa: E402
 from mesh import MeshBuf  # noqa: E402
 from uses import Uses, faith, look, made  # noqa: E402
 
@@ -68,6 +68,16 @@ class Uses_(unittest.TestCase):
         self.assertEqual(settle([({"building": "yes", "leisure": "stadium"}, box(0, 0, 150, 24))])[0]["u"], "stand")
         self.assertIsNone(made({"building": "yes", "man_made": "storage_tank"}, box(0, 0, 90, 9)))
         self.assertEqual(made({"building": "yes", "man_made": "storage_tank"}, Point(0, 0).buffer(9)), "tank")
+
+
+    def test_petrol_station_and_building_site(self):
+        roof, pumps = {"building": "roof"}, {"amenity": "fuel"}
+        for rec in (settle([({**roof, **pumps}, HALL)]), settle([(roof, HALL)], spots=[(pumps, 5, 5)]), settle([(roof, HALL)], grounds=[(pumps, box(-9, -9, 60, 60))])):
+            self.assertEqual(rec[0]["u"], "fuel")
+        self.assertNotIn("u", settle([(roof, HALL)], spots=[(pumps, 95, 5)])[0])
+        site = {"building": "construction", "building:levels": "20"}
+        self.assertEqual([finished(t)["building"] for t in ({**site, "construction": "house"}, site, {"building": "construction"}, {"building": "school"})],
+                         ["house", "apartments", "construction", "school"])
 
 
 class Shapes(unittest.TestCase):

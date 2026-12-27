@@ -38,7 +38,7 @@ import shapes
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Doors, Proj, building_style, buried, colour, entrance,
-                 min_height, parse_height, roof, windowless)
+                 finished, min_height, parse_height, roof, roof_colour, windowless)
 from mesh import MeshBuf
 from uses import PLAN, Uses, made
 
@@ -136,7 +136,7 @@ class Reader(osmium.SimpleHandler):
             self.pavilions.append(Point(self.p(n.location.lon, n.location.lat)))
         elif t.get("railway") == "subway_entrance":
             self.doors.add(*self.p(n.location.lon, n.location.lat))
-        elif t.get("amenity") == "place_of_worship":
+        elif t.get("amenity") in ("place_of_worship", "fuel"):
             self.uses.node(t, *self.p(n.location.lon, n.location.lat))
         elif t.get("amenity") == "bench" and "level" not in t:
             self.benches.append(Point(self.p(n.location.lon, n.location.lat)))
@@ -174,7 +174,7 @@ class Reader(osmium.SimpleHandler):
                                "roof": c in FOOT and t.get("covered") == "yes" and t.get("bridge") is None and t.get("level") is None}))
 
     def area(self, a):
-        t = a.tags
+        t = finished(a.tags)
         kind = None
         if t.get("man_made") == "bridge":
             try:
@@ -231,7 +231,7 @@ class Reader(osmium.SimpleHandler):
         h = low or parse_height(t) or HEIGHT.get(b, DEFAULT_HEIGHT)
         shape_, rh = roof(t)
         rec = {"h": h, "z0": min_height(t), "s": building_style(t, h), "c": colour(t.get("building:colour")),
-               "rc": colour(t.get("roof:colour")), "r": shape_, "rh": rh, "m": t.get("building:material"),
+               "rc": roof_colour(t.get("roof:colour")), "r": shape_, "rh": rh, "m": t.get("building:material"),
                # a roof that is round from the ground up: a glasshouse
                "shell": t.get("roof:shape") in ("round", "dome") and (parse_height({"height": t.get("roof:height", "0")}) or 0) >= h > 15}
         rec["bare"] = "open" if low else windowless(t)

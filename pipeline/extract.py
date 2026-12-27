@@ -16,7 +16,7 @@ from shapely.geometry import box, shape
 
 from uses import Uses, made
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
-                 level_rank, min_height, parse_height, roof, windowless)
+                 finished, level_rank, min_height, parse_height, roof, roof_colour, windowless)
 
 WKB = osmium.geom.WKBFactory()
 
@@ -39,7 +39,7 @@ class Reader(osmium.SimpleHandler):
         return None if g.is_empty else g
 
     def node(self, n):
-        if n.tags.get("amenity") == "place_of_worship" and n.location.valid() and not self.only:
+        if n.tags.get("amenity") in ("place_of_worship", "fuel") and n.location.valid() and not self.only:
             self.uses.node(n.tags, *self.p(n.location.lon, n.location.lat))
         if n.tags.get("railway") == "subway_entrance" and n.location.valid():
             self.doors.add(*self.p(n.location.lon, n.location.lat))
@@ -63,7 +63,7 @@ class Reader(osmium.SimpleHandler):
             self.roads.append([cls, max(layer, 0), g])
 
     def area(self, a):
-        t = a.tags
+        t = finished(a.tags)
         kind = None
         around = not self.only and Uses.is_ground(t)
         if t.get("building") and t.get("building") != "no":
@@ -100,7 +100,7 @@ class Reader(osmium.SimpleHandler):
             z0 = min(min_height(t), h - 1)
             shape, rh = roof(t)
             rec = {"h": round(h, 1), "z0": round(max(z0, 0), 1), "s": building_style(t, h),
-                   "c": colour(t.get("building:colour")), "rc": colour(t.get("roof:colour")), "r": shape, "rh": rh}
+                   "c": colour(t.get("building:colour")), "rc": roof_colour(t.get("roof:colour")), "r": shape, "rh": rh}
             if low or windowless(t):
                 rec["bare"] = "open" if low else windowless(t)
             if not self.only and kind == "building":
