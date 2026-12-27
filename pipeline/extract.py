@@ -14,6 +14,7 @@ import shapely
 from shapely import wkb
 from shapely.geometry import box, shape
 
+from stops import Stops
 from uses import Uses, made
 from geo import (GREEN, HEIGHT, DEFAULT_HEIGHT, LODS, Doors, ROADS, WATER, WOODED, Proj, building_style, buried, colour, entrance,
                  finished, level_rank, min_height, parse_height, roof, roof_colour, windowless)
@@ -29,7 +30,7 @@ class Reader(osmium.SimpleHandler):
     def __init__(self, proj, clip, only=None, code=""):
         super().__init__()
         self.p, self.clip, self.only = proj, clip, only and LODS[only]
-        self.doors, self.uses = Doors(), Uses(proj, code)
+        self.doors, self.uses, self.stops = Doors(), Uses(proj, code), Stops()
         self.rank = level_rank(only) if only else 99
         self.buildings, self.parts, self.green, self.water, self.roads, self.trees, self.wheels = [], [], [], [], [], [], []
 
@@ -41,6 +42,10 @@ class Reader(osmium.SimpleHandler):
     def node(self, n):
         if n.tags.get("amenity") in ("place_of_worship", "fuel") and n.location.valid() and not self.only:
             self.uses.node(n.tags, *self.p(n.location.lon, n.location.lat))
+        if (n.tags.get("highway") == "bus_stop" or n.tags.get("railway") in ("station", "halt")) and n.location.valid() and not self.only:
+            x, y = self.p(n.location.lon, n.location.lat)
+            if self.clip.contains(shapely.Point(x, y)):
+                self.stops.add(n.tags, x, y)
         if n.tags.get("railway") == "subway_entrance" and n.location.valid():
             self.doors.add(*self.p(n.location.lon, n.location.lat))
         if n.tags.get("natural") == "tree" and n.location.valid() and not self.only:
@@ -62,9 +67,19 @@ class Reader(osmium.SimpleHandler):
             layer = int(w.tags.get("layer", "0")) if w.tags.get("layer", "0").lstrip("-").isdigit() else 0
             self.roads.append([cls, max(layer, 0), g])
 
+    def station(self, a):
+        try:
+            g = self._geom(WKB.create_multipolygon(a))
+        except Exception:
+            return
+        if g is not None:
+            self.stops.add(a.tags, g.centroid.x, g.centroid.y)
+
     def area(self, a):
         t = finished(a.tags)
         kind = None
+        if t.get("railway") in ("station", "halt") and not self.only:
+            self.station(a)
         around = not self.only and Uses.is_ground(t)
         if t.get("building") and t.get("building") != "no":
             kind = "building"
@@ -208,6 +223,7 @@ def main():
         "buildings": [{**rec, "g": rg} for rec, g in with_parts(r.buildings, r.parts) for rg in rings(g)],
         "roads": [[c, layer, l] for c, layer, g in r.roads for l in line(g)],
         "trees": r.trees,
+        **r.stops.settle(),
         "wheels": [rg for g in r.wheels for rg in rings(g)],
     }
     with gzip.open(a.out, "wt") as f:

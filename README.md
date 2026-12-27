@@ -62,7 +62,7 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
 5. `pipeline/package.py` joins the regions and cuts each level into square zip blocks by size:
    a block starts at 256×256 tiles and splits into four until it is under 8 MB (or one tile), so
    the countryside stays in a few light blocks and a city becomes many phone-sized downloads.
-   Each zip holds `index.json` (its tiles' positions, sizes, SHA-256 and street trees).
+   Each zip holds `index.json` (its tiles' positions, sizes, SHA-256, street trees, and the stations and bus stops in them, `stops.py`).
    `manifest.json` (format 4) lists the archives (`lod`, `size`, `block`, `bytes`, SHA-256) and is
    signed into `manifest.sig` with Ed25519. A tile (i, j) is in the archive of its level whose
    `block` equals (⌊i/size⌋, ⌊j/size⌋). Archives are not release files of their own (GitHub allows
