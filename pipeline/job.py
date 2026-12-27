@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--pbf", required=True)
     ap.add_argument("--boundary", required=True)
     ap.add_argument("--land", required=True)
+    ap.add_argument("--code", default="")
     ap.add_argument("--detail", help="folder of fetch_detail.sh: build the street level with detail.py")
     ap.add_argument("-o", "--out", required=True)
     a = ap.parse_args()
@@ -49,13 +50,13 @@ def main():
         if job["lods"] == "island":
             extra += ["--only", "island"]
         run(sys.executable, f"{HERE}/extract.py", clip, "--bbox", w, s, e, nn, "--origin", *a.origin,
-            "--boundary", a.boundary, "--land", land, "-o", feats, *extra)
+            "--boundary", a.boundary, "--land", land, "--code", a.code, "-o", feats, *extra)
         out = os.path.join(a.out, str(n))
         lods = [l for l in job["lods"].split(",") if not (a.detail and l == "street")]
         run(sys.executable, f"{HERE}/build.py", feats, "-o", out, "--lods", ",".join(lods), quiet=True)
         if a.detail and "street" in job["lods"]:
             # the whole country: a flyover must have one height in every region
-            run(sys.executable, f"{HERE}/detail.py", a.pbf, "--features", feats, "--data", a.detail, "-o", out)
+            run(sys.executable, f"{HERE}/detail.py", a.pbf, "--features", feats, "--data", a.detail, "--code", a.code, "-o", out)
         for lod in job["lods"].split(","):
             print(json.load(open(f"{out}/{lod}.json"))["tiles"].__len__(), lod, "tiles", flush=True)
         run("node", f"{HERE}/compress.mjs", out)

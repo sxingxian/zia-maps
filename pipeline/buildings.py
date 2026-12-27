@@ -65,6 +65,9 @@ def _sides(rect):
 
 def add_building(bufs, b, p, detail):
     """b: building record (h, z0, s, c, rc, r, rh). p: oriented footprint. detail: 'street', 'area' or 'island'."""
+    if b.get("u") and detail != "island":  # it has a shape of its own
+        import shapes  # which builds on this file
+        return shapes.DRAW[b["u"]](bufs, b, p, detail == "area")
     if b.get("bare") == "open" and detail == "street" and b["h"] - b["z0"] > 2:
         return add_canopy(bufs, b, p)
     rnd = seed(p)

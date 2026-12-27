@@ -133,7 +133,7 @@ Map data © OpenStreetMap contributors, available under the
 [Open Database License](https://www.openstreetmap.org/copyright). The app must show this
 credit wherever the map is shown.
 
-Singapore's street level also contains information from LTA Lane Marking, LTA Kerb Line, LTA Bus Stop, LTA Traffic Signal Aspect, HDB Property
+Singapore's street level also contains information from LTA Lane Marking, LTA Kerb Line, LTA Bus Stop, LTA Traffic Signal Aspect, URA Master Plan 2019 Land Use, HDB Property
 Information and HDB Car Parks Outlines, accessed on the day of each build from [data.gov.sg](https://data.gov.sg), which is made available under
 the terms of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence). The manifest's
 `attribution` holds the notice, and the app must show it with that map.
