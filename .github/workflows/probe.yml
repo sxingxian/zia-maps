@@ -7,11 +7,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -fsSL "https://api-production.data.gov.sg/v2/public/api/datasets?page=1" | head -c 600; echo
-          for p in $(seq 1 60); do curl -fsSL "https://api-production.data.gov.sg/v2/public/api/datasets?page=$p" | jq -r '.data.datasets[]? | [.datasetId,.format,.managedByAgencyName,.name,.lastUpdatedAt] | @tsv' ; sleep 1; done > all.tsv || true
-          wc -l all.tsv; grep -iE "land use|worship|church|mosque|temple|building|school|hospital|clinic|sport|communit|hawker|library|fire station|police|monument|historic|SportSG" all.tsv | grep -iE "geojson|kml|shp|csv" | head -90
           for id in d_90d86daa5bfaa371668b84fa5f01424f; do
-            url=$(curl -fsSL "https://api-open.data.gov.sg/v1/public/api/datasets/$id/poll-download" | jq -r '.data.url // empty'); echo "$id ${#url}"
+            for w in 0 20 40 60; do sleep $w; url=$(curl -fsSL "https://api-open.data.gov.sg/v1/public/api/datasets/$id/poll-download" | jq -r '.data.url // empty') || true; [ -n "$url" ] && break; done; echo "$id ${#url}"
             curl -fsSL -o lu.geojson "$url"; ls -l lu.geojson; head -c 1800 lu.geojson; echo
           done
           python3 - <<'P'
@@ -24,3 +21,5 @@ jobs:
               if abs(p[0]-103.8373)<.0015 and abs(p[1]-1.3747)<.0015: print(k,p[:2],len(s))
           print(c.most_common(50))
           P
+          for p in $(seq 60 460); do curl -fsSL "https://api-production.data.gov.sg/v2/public/api/datasets?page=$p" 2>/dev/null | jq -r '.data.datasets[]? | [.datasetId,.format,.managedByAgencyName,.name,.lastUpdatedAt] | @tsv' ; sleep .7; done > all.tsv || true
+          wc -l all.tsv; grep -i geojson all.tsv | grep -iE "land use|worship|church|mosque|temple|building|school|hospital|sport|communit|hawker|library|fire station|monument|rail|station" | head -90
