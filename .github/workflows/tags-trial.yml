@@ -1,0 +1,26 @@
+# Prints how a few stations are tagged. Not to be merged.
+name: Tags trial
+on:
+  push:
+    branches: [claude/project-thread-tr6eyv]
+    paths: [.github/workflows/tags-trial.yml]
+permissions:
+  contents: read
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.*
+          sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool
+      - run: echo "MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: area.osm.pbf
+          key: roads-SG-${{ env.MONTH }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
+      - run: "[ -f area.osm.pbf ] || roads/fetch.sh SG area.osm.pbf"
+      - run: |
+          osmium tags-filter -R area.osm.pbf nw/railway nw/public_transport=station nw/construction nw/construction:railway nw/building=train_station -o r.osm.pbf
+          osmium cat r.osm.pbf -f opl | grep -iE 'Toh%20%Guan|Bukit%20%Brown|Xilin|Sungei%20%Bedok|Toh Guan|Bukit Brown' | cut -c1-900
+          echo; echo "all stations"; osmium tags-filter -R area.osm.pbf nw/railway=station,halt,construction,proposed -o s.osm.pbf; osmium cat s.osm.pbf -f opl | grep -oE 'T.*' | grep -iE 'note|opening|construction|proposed|start_date' | grep -i 'station' | cut -c1-500
