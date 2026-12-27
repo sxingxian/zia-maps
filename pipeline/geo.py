@@ -110,6 +110,18 @@ def finished(tags):
     return {**{k.k: k.v for k in tags}, "building": kind} if not isinstance(tags, dict) else {**tags, "building": kind}
 
 
+# What some mappers write as the kind of building is a use of it
+MEANT = {"fire_station": "fire_station", "police": "police", "police_station": "police", "library": "library", "townhall": "townhall", "town_hall": "townhall",
+         "courthouse": "courthouse", "clinic": "clinic", "community_centre": "community_centre", "community_center": "community_centre", "village_hall": "community_centre",
+         "marketplace": "marketplace", "market": "marketplace"}
+
+
+def meant(tags):
+    """The tags of a building, with its use where such things are looked for."""
+    use = MEANT.get(tags.get("building"))
+    return {**{"amenity": use}, **(tags if isinstance(tags, dict) else {k.k: k.v for k in tags}), "building": "public"} if use else tags
+
+
 def windowless(tags):
     """"open": a roof on posts, "plain": walls without windows, None: an ordinary building."""
     b = tags.get("building") or tags.get("building:part") or "yes"
