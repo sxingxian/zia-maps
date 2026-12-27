@@ -8,7 +8,7 @@ import re
 
 import shapely
 
-from geo import building_style, parse_height, parse_metres
+from geo import OPEN, building_style, parse_height, parse_metres
 
 PLAIN = {"yes", "building", "public", "civic", "religious", "residential", "commercial", "construction", "house"}  # may be a church all the same
 VAGUE = {"yes", "building"}
@@ -86,18 +86,23 @@ class Uses:
 
     def __init__(self, proj, code=""):
         self.p, self.code = proj, code or ""
-        self.spots, self.grounds, self.pitches = [], [], []
+        self.spots, self.grounds, self.pumps = [], [], []
 
     def node(self, t, x, y):
         if t.get("amenity") == "place_of_worship":
             self.spots.append((shapely.Point(x, y), t.get("religion"), t.get("denomination", "")))
+        elif t.get("amenity") == "fuel":
+            self.pumps.append(shapely.Point(x, y))
 
     @staticmethod
     def is_ground(t):
-        return (t.get("amenity") == "place_of_worship" or t.get("landuse") == "religious" or t.get("leisure") in ("stadium", "sports_centre")
+        return (t.get("amenity") in ("place_of_worship", "fuel") or t.get("landuse") == "religious" or t.get("leisure") in ("stadium", "sports_centre")
                 or any(t.get(k) == v for k, v in AROUND))
 
     def ground(self, t, g):
+        if t.get("amenity") == "fuel":
+            self.pumps.append(g)
+            return
         if t.get("amenity") == "place_of_worship" or t.get("landuse") == "religious":
             kind = "worship"
         elif t.get("leisure") in ("stadium", "sports_centre"):
@@ -109,7 +114,9 @@ class Uses:
     def note(self, t, rec):
         """Keep with a building what is needed to settle it."""
         b = t.get("building")
-        if b in PLAIN or b in WORSHIP or b in ("stadium", "grandstand", "sports_hall", "sports_centre", "hangar", "riding_hall", "parking"):
+        if b in OPEN:
+            rec["_"] = {"fuel": t.get("amenity") == "fuel"}
+        elif b in PLAIN or b in WORSHIP or b in ("stadium", "grandstand", "sports_hall", "sports_centre", "hangar", "riding_hall", "parking"):
             keys = ("building", "name", "amenity", "leisure", "tourism", "shop", "office", "craft", "healthcare", "aeroway", "man_made", "industrial", "religion",
                     "denomination", "building:levels", "covered", "sport", "operator", "owner", "residential")
             rec["_"] = {k: t.get(k) for k in keys if t.get(k)} | {"known": parse_height(t) is not None, "tall": (parse_metres(t.get("height")) or 0) >= 3}
@@ -117,6 +124,7 @@ class Uses:
 
     def settle(self, buildings, plan=()):
         """Give the buildings [(record, shape)] their use: `u` for the ones with a shape of their own, and a fitting look and height."""
+        self.fuel(buildings)
         grounds = self.grounds + [(g, PLAN[k], None, "") for g, k in plan if k in PLAN]
         at = shapely.points([g.representative_point().coords[0] for _, g in buildings]) if buildings else []
         tree = shapely.STRtree([g for g, *_ in grounds])
@@ -175,6 +183,14 @@ class Uses:
                 rec["h"] = 9.0
         for rec, _ in buildings:
             rec.pop("_", None)
+
+    def fuel(self, buildings):
+        """The roof over the pumps of a petrol station."""
+        roofs = [(rec, g, rec.pop("_")["fuel"]) for rec, g in buildings if "fuel" in rec.get("_", ())]
+        near = set(shapely.STRtree([g for _, g, _ in roofs]).query(self.pumps, predicate="intersects")[1].tolist()) if roofs and self.pumps else ()
+        for i, (rec, g, own) in enumerate(roofs):
+            if (own or i in near) and g.area > 60:
+                rec["u"] = "fuel"
 
     @staticmethod
     def storeys(t):

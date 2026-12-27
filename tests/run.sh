@@ -37,13 +37,14 @@ assert len(f["roads"]) == 26, len(f["roads"])               # the tunnel is left
 assert any(len(b["g"]) == 2 for b in bs)                     # courtyard kept as a hole
 assert any(g["w"] for g in f["green"]) and not all(g["w"] for g in f["green"])
 sys.path.insert(0, ".")
-from geo import colour, building_style, Proj
+from geo import colour, roof_colour, building_style, Proj
 p = Proj(117.9, -2.5)                                          # Mercator: exact round trip, true scale at origin
 assert all(abs(a - b) < 1e-9 for a, b in zip(p.inv(*p(95.0, 6.0)), (95.0, 6.0)))
 x, y = p(117.9 + 1 / 3600, -2.5 + 1 / 3600)
 assert abs(x - 30.90) < 0.02 and abs(y - 30.72) < 0.02, (x, y)
 assert building_style({"building": "residential"}, 60) == "residential"  # tall flats are not glass towers
 assert building_style({"building": "office"}, 60) == "tower"
+assert roof_colour("#ff3333") == roof_colour("red") != colour("red") and roof_colour("#8899aa") == "#8899aa"
 assert colour("#8899aa") == "#8899aa" and colour("#ff3333") == "#c75a5a", colour("#ff3333")  # web red toned down
 from build import prepare, valid
 from shapely.geometry import Polygon

@@ -97,6 +97,19 @@ MADE = {"tower", "chimney", "storage_tank", "silo", "water_tower", "water_tank",
         "cross", "monitoring_station", "crane", "bunker_silo", "wastewater_plant", "pumping_station", "ventilation_shaft"}
 
 
+def finished(tags):
+    """A building site is drawn as what is being built, once the map says what that is: map notes of it live on for years."""
+    if tags.get("building") != "construction":
+        return tags
+    levels = _number(tags.get("building:levels")) or 0
+    kind = tags.get("construction") or tags.get("construction:building")
+    if kind not in ("roof", "parking") and kind not in HOUSE | CIVIC | INDUSTRIAL | OFFICE | RESIDENTIAL:
+        if not kind and not levels:
+            return tags
+        kind = "apartments" if levels > 4 else "yes"
+    return {**{k.k: k.v for k in tags}, "building": kind} if not isinstance(tags, dict) else {**tags, "building": kind}
+
+
 def windowless(tags):
     """"open": a roof on posts, "plain": walls without windows, None: an ordinary building."""
     b = tags.get("building") or tags.get("building:part") or "yes"
@@ -201,6 +214,17 @@ def colour(v):
     sat = min(sat, 0.55)
     r, g, b = colorsys.hsv_to_rgb(hue, sat, min(val, 0.78) if sat > 0.35 else val)  # whites stay white
     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def roof_colour(v):
+    """The same for a roof. A red one is of clay tiles: a warm, darker red, not the pink that a toned-down web red gives."""
+    c = colour(v)
+    if not c:
+        return None
+    hue, sat, val = colorsys.rgb_to_hsv(*(int(c[k:k + 2], 16) / 255 for k in (1, 3, 5)))
+    if sat < 0.4 or 0.05 < hue < 0.95:
+        return c
+    return "#%02x%02x%02x" % tuple(round(x * 255) for x in colorsys.hsv_to_rgb(0.035, 0.68, min(val, 0.64)))
 
 
 def parse_metres(v):

@@ -890,6 +890,30 @@ def carpark(bufs, b, p, far=False):
     bufs["roof"].add_poly(p, top, FLAT_ROOF[0])
 
 
+def fuel(bufs, b, p, far=False):
+    """A petrol station: a white roof with a coloured band on posts, and pumps on their islands below."""
+    buf = bufs["wall_plain"]
+    p = shapely.orient_polygons(p)
+    band = hex_rgb(b["c"]) if b.get("c") else seed(p).choice([(.70, .16, .13), (.10, .34, .60), (.08, .42, .34), (.86, .62, .12)])
+    h = min(max(b["h"], 5.4), 7)
+    prism(buf, p, h - .9, h, WHITE, under=True)
+    buf.add_walls(shapely.orient_polygons(p.buffer(.06, join_style="mitre")), h - .72, h - .2, band)
+    if far:
+        return
+    f = Frame(p)
+    across, along = max(1, min(4, round(f.w / 9))), max(1, min(8, round(f.l / 9)))
+    for j in range(across):
+        y = f.w * ((j + .5) / across - .5)
+        for i in range(along):
+            x = f.l * ((i + .5) / along - .5)
+            prism(buf, shapely.orient_polygons(f.rect(x - 2.4, x + 2.4, y - .55, y + .55)), 0, .18, (.70, .70, .67))
+            for s in (-1.1, 1.1):
+                q = shapely.orient_polygons(f.rect(x + s - .42, x + s + .42, y - .28, y + .28))
+                prism(buf, q, .18, 1.5, band)
+                prism(buf, q, 1.5, 2.05, WHITE)
+            buf.add_walls(shapely.orient_polygons(f.rect(x - .2, x + .2, y - .2, y + .2)), .18, h - .9, WHITE)
+
+
 # --- towers and tanks ---
 
 def turned(p):
@@ -956,5 +980,5 @@ def tank(bufs, b, p, far=False):
 
 DRAW = {"church": church, "orthodox": orthodox, "mosque": mosque, "gopuram": gopuram, "shikhara": shikhara, "chinese": chinese, "japanese": japanese,
         "wat": wat, "stupa": stupa, "tiers": tiers, "gurdwara": gurdwara, "synagogue": synagogue, "stadium": stadium, "stand": stand, "hall": hall,
-        "entrance": way_down, "platforms": platforms, "carpark": carpark, "water_tower": water_tower, "lighthouse": lighthouse, "windmill": windmill,
+        "entrance": way_down, "platforms": platforms, "carpark": carpark, "fuel": fuel, "water_tower": water_tower, "lighthouse": lighthouse, "windmill": windmill,
         "cooling_tower": cooling_tower, "tank": tank}
