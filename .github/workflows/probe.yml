@@ -4,18 +4,23 @@ permissions: { contents: read }
 jobs:
   look:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { code: [SG, HK, TW, MY, MT, LU] } }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install osmium shapely
-      - uses: actions/cache/restore@v4
-        if: ${{ !contains('MT LU', matrix.code) }}
-        with:
-          path: area.osm.pbf
-          key: roads-${{ matrix.code }}-none
-          restore-keys: roads-${{ matrix.code }}-
-      - if: contains('MT LU', matrix.code)
-        run: curl -fsSL -o area.osm.pbf https://download.geofabrik.de/europe/${{ matrix.code == 'MT' && 'malta' || 'luxembourg' }}-latest.osm.pbf
-      - run: python probe/p.py area.osm.pbf $([ ${{ matrix.code }} = SG ] && echo 103.83733,1.37470)
+      - run: |
+          curl -fsSL "https://api-production.data.gov.sg/v2/public/api/datasets?page=1" | head -c 600; echo
+          for p in $(seq 1 60); do curl -fsSL "https://api-production.data.gov.sg/v2/public/api/datasets?page=$p" | jq -r '.data.datasets[]? | [.datasetId,.format,.managedByAgencyName,.name,.lastUpdatedAt] | @tsv' ; sleep 1; done > all.tsv || true
+          wc -l all.tsv; grep -iE "land use|worship|church|mosque|temple|building|school|hospital|clinic|sport|communit|hawker|library|fire station|police|monument|historic|SportSG" all.tsv | grep -iE "geojson|kml|shp|csv" | head -90
+          for id in d_90d86daa5bfaa371668b84fa5f01424f; do
+            url=$(curl -fsSL "https://api-open.data.gov.sg/v1/public/api/datasets/$id/poll-download" | jq -r '.data.url // empty'); echo "$id ${#url}"
+            curl -fsSL -o lu.geojson "$url"; ls -l lu.geojson; head -c 1800 lu.geojson; echo
+          done
+          python3 - <<'P'
+          import json,collections,re
+          f=json.load(open('lu.geojson'))['features']; print(len(f)); c=collections.Counter()
+          for x in f:
+              d=x['properties']; t=json.dumps(d); m=re.search(r'LU_DESC</th>\s*<td>([^<]*)',t); k=d.get('LU_DESC') or (m and m[1]); c[k]+=1
+              g=x['geometry']['coordinates']; s=json.dumps(g)
+              p=g[0][0] if x['geometry']['type']=='Polygon' else g[0][0][0]
+              if abs(p[0]-103.8373)<.0015 and abs(p[1]-1.3747)<.0015: print(k,p[:2],len(s))
+          print(c.most_common(50))
+          P
