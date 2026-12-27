@@ -2,6 +2,8 @@
 
 A station: [name, x, y, [[code, colour], ...]], the codes of its lines where the map has them with a colour ("NS17"); it is in
 the entry of its area tile, so that it can show from further up. A bus stop: [name, x, y], in the entry of its street tile.
+
+A station that is not open yet is often tagged like any other. No train passes it, so only those beside a working track count.
 """
 import re
 
@@ -11,6 +13,8 @@ from shapely.geometry import Point
 ONE = 400  # metres between the platforms of one station
 PAIR = 12  # one bus stop mapped twice; the one across the road is further off
 NAME = 60
+TRACKS = ("rail", "subway", "light_rail", "monorail", "tram", "narrow_gauge", "funicular", "preserved")  # not those being built
+BESIDE = 150  # metres from the middle of a station to its track
 ASIDE = ("disused", "abandoned", "proposed", "construction")
 
 
@@ -20,7 +24,7 @@ def called(t):
 
 class Stops:
     def __init__(self):
-        self.stations, self.buses = [], []
+        self.stations, self.buses, self.tracks = [], [], []
 
     def add(self, t, x, y):
         """A point on the map, or the middle of an area."""
@@ -38,6 +42,8 @@ class Stops:
     def settle(self):
         """{"stations", "stops"}: each once, however often it is mapped."""
         out = {"stations": [], "stops": []}
+        tracks = STRtree(self.tracks)
+        self.stations = [s for s in self.stations if len(tracks.query(Point(s[1], s[2]), predicate="dwithin", distance=BESIDE))]
         for kind, all_, reach in (("stations", self.stations, ONE), ("stops", self.buses, PAIR)):
             all_ = sorted(all_, key=lambda s: (not s[0], s[1], s[2]))  # the named ones first, and the same in every region
             tree, gone = STRtree([Point(s[1], s[2]) for s in all_]), set()
@@ -49,6 +55,7 @@ class Stops:
                 gone.update(same)
                 rec = [s[0], round(s[1], 1), round(s[2], 1)]
                 if kind == "stations":
+                    same = [k for k in same if all_[k][3]] or same  # the ones with a code are the ones in use
                     n = len(same)  # a change of lines: in the middle of its platforms
                     codes = sorted({tuple(c) for k in same for c in all_[k][3]})
                     rec = [s[0], round(sum(all_[k][1] for k in same) / n, 1), round(sum(all_[k][2] for k in same) / n, 1), [list(c) for c in codes]]
