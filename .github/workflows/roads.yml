@@ -6,7 +6,7 @@ on:
     - cron: "0 20 3 * *" # 04:00 Singapore time on the 4th, after the maps
   workflow_dispatch:
   pull_request:
-    paths: [roads/**, bus/lines.py, .github/workflows/roads.yml]
+    paths: [roads/**, bus/lines.py, bus/trains.py, .github/workflows/roads.yml]
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false # one area must not stop another
       matrix:
-        code: [SG, MY, MY-EA, HK, TW]
+        code: [SG]
     concurrency: roads-${{ matrix.code }}-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -39,6 +39,12 @@ jobs:
           path: area.osm.pbf
           key: roads-${{ matrix.code }}-${{ steps.month.outputs.key }}-${{ hashFiles('roads/areas.json', 'roads/fetch.sh') }}
       - run: "[ -f area.osm.pbf ] || roads/fetch.sh \"$CODE\" area.osm.pbf"
+      - name: Trains
+        if: matrix.code == 'SG'
+        run: |
+          python bus/trains.py area.osm.pbf
+          url=$(curl -s https://api-open.data.gov.sg/v1/public/api/datasets/d_b39d3a0871985372d7e1637193335da5/poll-download | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["url"])')
+          curl -s "$url" -o exits.geojson; head -c 1500 exits.geojson; python3 -c 'import json;f=json.load(open("exits.geojson"))["features"];print(len(f));print(sorted({str(x["properties"].get("STATION_NA")) for x in f}))'
       - name: Build
         shell: bash # stops when the first part of a pipe fails
         env:
