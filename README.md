@@ -45,6 +45,10 @@ Worker copies a pack into R2 the first time someone needs it, and phones downloa
      big roofs, rooftop plant boxes (street level only).
    - **Looks:** each building gets a style (tower, office, residential, hdb, house, industrial, civic)
      and a colour (`building:colour`, else a palette per style) in `COLOR_0`.
+   - **Uses:** most buildings are only `building=yes`. What one is for comes from its other tags, a point in it,
+     the grounds around it or Singapore's land use plan (`pipeline/uses.py`). Places of worship (by faith and by the
+     custom of the country), stadiums, sports halls, carparks, stations, towers and tanks get the usual shape of
+     such a building (`pipeline/shapes.py`): made for its size and place, not a copy of the real one.
 
    Materials are the contract with the app: `land`, `green`, `water`, `road`, `road_major`,
    `wall_<style>`, `roof`, `roof_pitched`, `plant`. The app draws windows and floor lines on

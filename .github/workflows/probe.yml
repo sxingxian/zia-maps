@@ -16,9 +16,15 @@ jobs:
           pip install -r requirements.txt && npm ci
       - uses: actions/cache/restore@v4
         with: { path: area.osm.pbf, key: roads-SG-none, restore-keys: roads-SG- }
-      - uses: actions/cache@v4
-        with: { path: data, key: detail-trial-2 }
+      - uses: actions/cache/restore@v4
+        with: { path: data, key: detail-trial-3 }
       - run: "[ -f data/plan.geojsonl ] || pipeline/fetch_detail.sh data"
-      - run: python probe/trial.py 2>&1 | grep -v Draco && node pipeline/compress.mjs out && zip -qr shapes.zip out
-      - run: gh release upload singapore-trial shapes.zip --clobber
+      - uses: actions/cache/save@v4
+        with: { path: data, key: detail-trial-3 }
+      - run: |
+          python probe/trial.py > log.txt 2>&1; echo "exit $?" >> log.txt; free -m >> log.txt; ls out >> log.txt
+          node pipeline/compress.mjs out >> log.txt 2>&1; echo "exit $?" >> log.txt; grep -v Draco log.txt | tail -60 | tee short.txt
+          zip -qr shapes.zip out; gh release upload singapore-trial short.txt shapes.zip --clobber
         env: { GH_TOKEN: "${{ github.token }}" }
+        shell: bash {0}
+        timeout-minutes: 15

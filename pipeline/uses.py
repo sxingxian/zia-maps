@@ -154,13 +154,13 @@ class Uses:
                     near = [x for x in here if x[1] != "sport"]
                     own = min(near, key=lambda x: x[0].area)[1] if near and g.area > 60 else None
             self.make(rec, t, own, g, here)
+        taken = {k for i in holy for k in on.get(i, ())}
         for k, them in wait.items():
-            taken = any(int(j) in holy for j in shapely.STRtree(at).query(grounds[k][0], predicate="contains")) if len(grounds) < 400 else \
-                any(k in on.get(j, ()) for j in holy)
             i = max(them, key=lambda i: buildings[i][1].area)
             t = buildings[i][0]["_"]
-            if not taken and buildings[i][1].area > 50:
+            if k not in taken and buildings[i][1].area > 50:
                 holy[i] = grounds[k][2] or faith(t.get("name", "")), grounds[k][3]
+                taken.update(on[i])
         for i, (religion, sect) in holy.items():
             rec, g = buildings[i]
             t = rec["_"]
