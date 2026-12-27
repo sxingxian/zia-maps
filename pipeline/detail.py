@@ -38,7 +38,7 @@ import shapes
 from buildings import FLAT_ROOF, PALETTE, STEEL_POST, add_building, hex_rgb, prism, seed, standing
 from extract import matches, with_parts
 from geo import (DEFAULT_HEIGHT, GREEN, HEIGHT, LODS, MAJOR, ROADS, WATER, WOODED, Doors, Proj, building_style, buried, colour, entrance,
-                 finished, min_height, parse_height, roof, roof_colour, windowless)
+                 finished, meant, min_height, parse_height, roof, roof_colour, windowless)
 from mesh import MeshBuf
 from stops import inside
 from uses import PLAN, Uses, made
@@ -92,7 +92,7 @@ def address(block, street):
 
 def digits():
     return {k: (v["w"], [Polygon(r[0], r[1:]) for r in v["p"]])
-            for k, v in json.load(open(os.path.join(HERE, "digits.json"))).items()}
+            for k, v in json.load(open(os.path.join(HERE, "letters.json"))).items()}
 
 
 class Layer:
@@ -137,7 +137,7 @@ class Reader(osmium.SimpleHandler):
             self.pavilions.append(Point(self.p(n.location.lon, n.location.lat)))
         elif t.get("railway") == "subway_entrance":
             self.doors.add(*self.p(n.location.lon, n.location.lat))
-        elif t.get("amenity") in ("place_of_worship", "fuel"):
+        elif Uses.wants(t):
             self.uses.node(t, *self.p(n.location.lon, n.location.lat))
         elif t.get("amenity") == "bench" and "level" not in t:
             self.benches.append(Point(self.p(n.location.lon, n.location.lat)))
@@ -175,7 +175,7 @@ class Reader(osmium.SimpleHandler):
                                "roof": c in FOOT and t.get("covered") == "yes" and t.get("bridge") is None and t.get("level") is None}))
 
     def area(self, a):
-        t = finished(a.tags)
+        t = meant(finished(a.tags))
         kind = None
         if t.get("man_made") == "bridge":
             try:
@@ -487,6 +487,7 @@ class Country:
         r = Reader(proj, blocks, a.code)
         r.apply_file(a.pbf, locations=True)
         r.uses.settle(r.buildings, plan)
+        r.uses.face(r.buildings, [g for g, x in r.roads if not x["foot"] and x["c"] != "service"])
         for rec, _ in r.buildings:
             rec["cc"] = a.code
         found = []

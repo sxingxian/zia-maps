@@ -982,3 +982,7 @@ DRAW = {"church": church, "orthodox": orthodox, "mosque": mosque, "gopuram": gop
         "wat": wat, "stupa": stupa, "tiers": tiers, "gurdwara": gurdwara, "synagogue": synagogue, "stadium": stadium, "stand": stand, "hall": hall,
         "entrance": way_down, "platforms": platforms, "carpark": carpark, "fuel": fuel, "water_tower": water_tower, "lighthouse": lighthouse, "windmill": windmill,
         "cooling_tower": cooling_tower, "tank": tank}
+
+from public import DRAW as PUBLIC  # noqa: E402  (it builds on what is above)
+
+DRAW |= PUBLIC
