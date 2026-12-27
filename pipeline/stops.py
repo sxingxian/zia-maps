@@ -3,9 +3,11 @@
 A station: [name, x, y, [[code, colour], ...]], the codes of its lines where the map has them with a colour ("NS17"); it is in
 the entry of its area tile, so that it can show from further up. A bus stop: [name, x, y], in the entry of its street tile.
 
-A station that is not open yet is often tagged like any other. No train passes it, so only those beside a working track count.
+A station that is not open yet is often tagged like any other. No train passes it, so only those beside a working track count,
+and not those whose note gives a later year.
 """
 import re
+from datetime import date
 
 from shapely import STRtree
 from shapely.geometry import Point
@@ -16,6 +18,7 @@ NAME = 60
 TRACKS = ("rail", "subway", "light_rail", "monorail", "tram", "narrow_gauge", "funicular", "preserved")  # not those being built
 BESIDE = 150  # metres from the middle of a station to its track
 ASIDE = ("disused", "abandoned", "proposed", "construction")
+OPENS = re.compile(r"\bopen\w*\b.*?\b(20\d\d)\b", re.I | re.S)  # "Opening date: around 2029", said in a note
 
 
 def called(t):
@@ -28,7 +31,8 @@ class Stops:
 
     def add(self, t, x, y):
         """A point on the map, or the middle of an area."""
-        if any(t.get(k) in ("yes", "1") for k in ASIDE):
+        opens = OPENS.search(t.get("note") or "")
+        if any(t.get(k) in ("yes", "1") for k in ASIDE) or opens and int(opens[1]) > date.today().year:
             return
         name = called(t)
         if t.get("railway") in ("station", "halt") and name and t.get("station") != "miniature":
