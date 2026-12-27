@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false # one area must not stop another
       matrix:
-        code: [SG]
+        code: [SG, MY, MY-EA, HK, TW]
     concurrency: roads-${{ matrix.code }}-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -50,7 +50,6 @@ jobs:
             curl -fsSL -o exits.geojson "$url" && break
           done
           python bus/trains.py area.osm.pbf exits.geojson -o lines | tee -a "$GITHUB_STEP_SUMMARY"
-          cat lines/trains.json # TEMPORARY
       - name: Build
         shell: bash # stops when the first part of a pipe fails
         env:

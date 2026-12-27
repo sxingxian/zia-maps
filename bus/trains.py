@@ -18,7 +18,7 @@ from collections import defaultdict
 
 import osmium
 
-from lines import chain, encode, metres, thin
+from lines import HOLE, encode, metres, thin
 
 # What stands on the signs, by the map's name of a line. speed: km/h between stops; stop: seconds lost at each
 MRT, LRT = {"speed": 62, "stop": 45}, {"speed": 35, "stop": 30}
@@ -30,11 +30,30 @@ LINES = {
 ONE = 250  # metres between the platforms of one station; further apart, as at Tampines, people change through the street
 BESIDE = 150  # metres a stop may be from the track
 NOT_YET = {"MARINA SOUTH"}  # LTA lists its exits, but no train stops there
+CODES = {"OUTRAMPARK": ["EW16", "NE3", "TE17"], "HOUGANG": ["NE14"], "XILIN": ["DT36"]}  # the map has none for these
 
 plain = lambda name: re.split(r" \(| - ", name)[0].strip()  # "Tampines (DT32)", "Sengkang - West Loop Clockwise"
 key = lambda name: re.sub(r"[^A-Z0-9]", "", name.upper())
 place = lambda p: [round(p[0] * 1e5), round(p[1] * 1e5)]
 middle = lambda ps: (sum(p[0] for p in ps) / len(ps), sum(p[1] for p in ps) / len(ps))
+
+
+def join(ways):
+    """One track out of its pieces in order, each turned the way the train goes; None when more is missing than a small hole."""
+    out = []
+    for i, w in enumerate(ways):
+        if out and len(w) > 3 and w[0] == w[-1]:  # a whole ring: from where the train comes in
+            k = min(range(len(w)), key=lambda k: metres(out[-1], w[k]))
+            w = w[k:] + w[1:k + 1]
+        else:
+            to = out[-1:] or (ways[i + 1] if i + 1 < len(ways) else [])
+            near = lambda p: min((metres(p, q) for q in to), default=0)
+            if (near(w[-1]) < near(w[0])) == bool(out):
+                w = w[::-1]
+        if out and metres(out[-1], w[0]) > HOLE:
+            return None
+        out += w
+    return out or None
 
 
 def along(track, stops):
@@ -84,16 +103,16 @@ def read(pbf):
             if o.id in want:
                 stops[o.id] = (plain(o.tags.get("name", "")), at)
         elif o.id in wanted or o.tags.get("railway") == "station":
-            nodes = [(n.ref, n.location.lon, n.location.lat) for n in o.nodes if n.location.valid()]
+            nodes = [(n.location.lon, n.location.lat) for n in o.nodes if n.location.valid()]
             if o.id in wanted:
                 roads[o.id] = nodes
-            at = middle([n[1:] for n in nodes]) if nodes else None
+            at = middle(nodes) if nodes else None
         if o.tags.get("railway") in ("station", "stop") and at and o.tags.get("name"):
             codes[key(plain(o.tags["name"]))] += [(at, c) for c in re.findall(r"\b[A-Z]{2}\d{0,2}\b", o.tags.get("ref", ""))]
     out = []
     for i, ref, colour, its, ways in routes:
         pieces = [roads[w] for w in ways if len(roads.get(w, ())) > 1]
-        out.append((i, ref, colour, [stops[s] for s in its if s in stops], chain(pieces) if pieces and len(pieces) == len(ways) else None))
+        out.append((i, ref, colour, [stops[s] for s in its if s in stops], join(pieces) if pieces and len(pieces) == len(ways) else None))
     return out, codes
 
 
@@ -133,7 +152,7 @@ def build(routes, codes, exits):
                     track = round_ * 2 + round_[:1]
         gone = track and along(track, points)
         if not gone:
-            print(f"  {ref} {i}: no track that fits, drawn from stop to stop")
+            print(f"  {ref} {i}: {'its track is' if track else 'no track, or one'} not where its stops are, drawn from stop to stop")
             track, gone = None, [0]
             for a, b in zip(points, points[1:]):
                 gone.append(gone[-1] + metres(a, b) * 1.08)
@@ -161,6 +180,7 @@ def build(routes, codes, exits):
     for i, (name, ps) in enumerate(groups):
         at = middle(ps)
         its = sorted({c for p, c in codes.get(key(name), []) if metres(p, at) < 500})
+        its = its or CODES.get(key(name), [])
         stations.append([name, *place(at), sorted(doors[i]), its])
         if not name or not its:
             print(f"  {name or 'a stop without a name'} has no code")

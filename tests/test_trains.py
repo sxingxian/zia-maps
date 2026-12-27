@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from trains import LINES, along, build, fill, plain
+from trains import LINES, along, build, fill, join, plain
 
 K = 1 / 111.32  # a kilometre at the equator, in degrees
 at = lambda x, y=0: (x * K, y * K)
@@ -48,6 +48,11 @@ class Trains(unittest.TestCase):
         far = [(1, "NEL", "", STOPS, None), (2, "NEL", "", [("A", at(.4)), *STOPS[1:]][::-1], None)]
         found, _ = self.make(nel=far)
         self.assertEqual([s[0] for s in found["stations"]], ["A", "B", "C", "A"])
+
+    def test_pieces_of_track_are_turned_the_way_the_train_goes(self):
+        self.assertEqual(join([[at(1), at(0)], [at(2), at(1)]]), [at(0), at(1), at(1), at(2)])
+        self.assertEqual(join([[at(0), at(1)], [at(1, 1), at(2), at(1), at(1, 1)]]), [at(0), at(1), at(1), at(1, 1), at(2), at(1)])
+        self.assertIsNone(join([[at(0), at(1)], [at(3), at(4)]]))
 
     def test_names_and_a_track_that_is_not_theirs(self):
         self.assertEqual([plain(x) for x in ("Tampines (DT32)", "Sengkang - West Loop Clockwise", "one-north")], ["Tampines", "Sengkang", "one-north"])
