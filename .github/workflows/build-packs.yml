@@ -203,8 +203,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CODE: ${{ steps.c.outputs.code }}
         run: |
-          TAG=$(gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
-            --jq "[.[] | select(.tagName | test(\"^${CODE,,}-[0-9.]+-[0-9]+\$\"))] | sort_by(.createdAt) | last | .tagName // empty")
+          TAG=$(gh release list --limit 1000 --exclude-drafts --json tagName \
+            --jq "[.[] | select(.tagName | test(\"^${CODE,,}-[0-9.]+-[0-9]+\$\"))] | sort_by(.tagName | split(\"-\") | last | tonumber) | last | .tagName // empty")
           [ -n "$TAG" ] || { echo "::error::no pack of $CODE is out"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#"${CODE,,}-"}" >> "$GITHUB_OUTPUT"
@@ -467,8 +467,8 @@ jobs:
           gh release list --limit 1000 --json tagName,isDraft \
             --jq ".[] | select(.isDraft and (.tagName | startswith(\"$code-\")) and .tagName != \"$TAG\") | .tagName" |
             while read -r old; do gh release delete "$old" --yes; done
-          keep=$(gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
-            --jq "[.[] | select(.tagName | test(\"^$code-[0-9.]+-[0-9]+\$\"))] | sort_by(.createdAt) | reverse | .[:2] | .[].tagName")
+          keep=$(gh release list --limit 1000 --exclude-drafts --json tagName \
+            --jq "[.[] | select(.tagName | test(\"^$code-[0-9.]+-[0-9]+\$\"))] | sort_by(.tagName | split(\"-\") | last | tonumber) | reverse | .[:2] | .[].tagName")
           echo "keeping: $keep"
           gh release list --limit 1000 --exclude-drafts --json tagName --jq ".[] | select(.tagName | startswith(\"$code-\")) | .tagName" |
             while read -r t; do
