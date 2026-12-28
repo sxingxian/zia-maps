@@ -18,6 +18,9 @@ on:
       then:
         description: "Countries to build after this one, with spaces between (see monthly.yml)"
         default: ""
+      since:
+        description: "Leave out those of them that have a map with this build number or a higher one (832: public buildings)"
+        default: "832"
 permissions:
   contents: read
 concurrency:
@@ -479,12 +482,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       THEN: ${{ inputs.then }}
+      SINCE: ${{ inputs.since }}
       RELEASE: ${{ inputs.release }}
       FLAT: ${{ inputs.flat_only }}
     steps:
+      - uses: actions/checkout@v4
       - run: |
+          if [ "$FLAT" != true ]; then  # another line may have built some of them already
+            for page in 1 2 3 4 5 6 7 8; do gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100&page=$page" --jq '.[] | select(.draft | not) | .tag_name' || true; done > out.txt
+            THEN=$(python3 pipeline/left.py "$SINCE" $THEN < out.txt)
+          fi
           read -r code rest <<< "$THEN"
-          gh workflow run build-packs.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f country="$code" -f release="$RELEASE" -f flat_only="$FLAT" -f then="$rest"
+          [ -n "$code" ] || { echo "All of them are built"; exit 0; }
+          gh workflow run build-packs.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f country="$code" -f release="$RELEASE" -f flat_only="$FLAT" -f since="$SINCE" -f then="$rest"
