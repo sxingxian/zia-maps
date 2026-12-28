@@ -10,7 +10,14 @@ geofabrik() {
   local g=https://download.geofabrik.de/$from-latest.osm.pbf
   get "$t/md5" "$g.md5" && get "$t/all.pbf" "$g" && echo "$(cut -d' ' -f1 "$t/md5")  $t/all.pbf" | md5sum -c -
 }
-mirror() { get "$t/all.pbf" "https://download.openstreetmap.fr/extracts/$from-latest.osm.pbf" && osmium fileinfo -e "$t/all.pbf" > /dev/null; }
+mirror() {
+  local n=0 m
+  for m in $mirrors; do
+    get "$t/$n.pbf" "https://download.openstreetmap.fr/extracts/$m-latest.osm.pbf" && osmium fileinfo -e "$t/$n.pbf" > /dev/null || return 1
+    n=$((n + 1))
+  done
+}
+mirrors=$(python "$(dirname "$0")/rails.py" --mirrors "$@")
 for wait in 0 120 300 600 1200 1800 2700; do
   sleep $wait
   geofabrik && break
@@ -18,7 +25,10 @@ for wait in 0 120 300 600 1200 1800 2700; do
   mirror && break
   rm -f "$t"/*
 done
-[ -f "$t/all.pbf" ] # nothing came: stop
+ls "$t"/*.pbf > /dev/null # nothing came: stop
 readarray -t tags < <(python "$(dirname "$0")/rails.py" --tags "$@" | tr ' ' '\n')
-osmium tags-filter "$t/all.pbf" "${tags[@]}" -o "$t/few.pbf"
-mv "$t/few.pbf" "$out"
+mkdir "$t/few"
+for f in "$t"/*.pbf; do osmium tags-filter "$f" "${tags[@]}" -o "$t/few/${f##*/}"; done
+osmium merge "$t"/few/*.pbf -o "$t/one.osm.pbf"
+osmium time-filter "$t/one.osm.pbf" -o "$t/now.osm.pbf" # files of different days hold a changed thing twice: the newer one counts
+mv "$t/now.osm.pbf" "$out"

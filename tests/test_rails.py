@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from rails import WHERE, border, build, colour, halls, height, jobs, levels, lines_of, minutes, read, said, sewn, ways_of
+from rails import WHERE, border, build, colour, halls, height, jobs, levels, lines_of, minutes, mirrors, read, said, sewn, ways_of
 
 K = 1 / 111.32
 # Along the equator, a kilometre between two nodes: a tram there and back, one that turns back early, a metro in pieces, a neighbour's, one not built yet
@@ -105,6 +105,10 @@ class Rails(unittest.TestCase):
     def test_every_country_is_downloaded_once(self):
         self.assertEqual(sorted(c for j in jobs() for c in j["codes"].split()), sorted(WHERE))
         self.assertEqual(len({j["from"] for j in jobs()}), len(jobs()))
+
+    def test_the_mirror_spells_and_groups_them_its_own_way(self):
+        self.assertEqual(mirrors(["QA", "SA", "AE"]), ["asia/qatar", "asia/saudi_arabia", "asia/united_arab_emirates"])
+        self.assertEqual([mirrors([c])[0] for c in ("CZ", "AU", "MY", "RU", "KR")], ["europe/czech_republic", "oceania/australia", "asia/malaysia", "russia", "asia/south_korea"])
 
 
 if __name__ == "__main__":

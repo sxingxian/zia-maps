@@ -29,6 +29,8 @@ from trains import COUNTRIES, HAN, LRT, ONE, fit, join, middle, place, plain
 WHERE = ("DZ AR AM AU AT AZ BD BY BE BO BA BR BG CA CL CN CO HR CZ DK DO EC EG EE ET FI FR GE DE GR HK HU IN ID IR IE IL IT JP KZ KP KR LV LU MO MY MU MX MA NL "
          "NG NO PK PA PE PH PL PT QA RO RU SA RS SG SK ES SE CH TW TH TN TR UA AE GB US UZ VE VN").split()
 US = {"code": "US", "geofabrik": "north-america/us", "bbox": [-179.2, 17.8, -65.2, 71.5]}  # one file: PATH and Washington's metro cross states
+# OpenStreetMap France's mirror has no file for these groups of Geofabrik's, only one for each country
+MIRROR = {"QA": "asia/qatar", "SA": "asia/saudi_arabia", "AE": "asia/united_arab_emirates", "HK": "asia/china/hong_kong", "MO": "asia/china/macau", "IE": "europe/ireland"}
 # km/h between stops, and seconds lost at each
 KINDS = {"subway": ("metro", 52, 45), "light_rail": ("light", 42, 35), "monorail": ("mono", 42, 35), "tram": ("tram", 26, 25)}
 COLOUR = {"metro": "#2f6fb0", "light": "#3f8f7f", "mono": "#7a6bb0", "tram": "#748477"}  # where the map has none
@@ -56,6 +58,15 @@ def jobs():
     for code, c in countries().items():
         by[c["geofabrik"]].append(code)
     return [{"from": g, "codes": " ".join(codes), "name": "-".join(codes)} for g, codes in by.items()]
+
+
+def mirrors(codes):
+    """The same from OpenStreetMap France, which spells some paths differently (see pipeline/country.py)."""
+    def spelt(path):
+        region, slash, name = path.replace("australia-oceania/", "oceania/").rpartition("/")
+        return region + slash + name.replace("-", "_")
+    of = countries()
+    return list(dict.fromkeys(MIRROR.get(c) or of[c].get("mirror") or spelt(of[c]["geofabrik"]) for c in codes))
 
 
 def tags(codes):
@@ -381,6 +392,7 @@ if __name__ == "__main__":
     ap.add_argument("pbf", nargs="?")
     ap.add_argument("codes", nargs="*")
     ap.add_argument("--jobs", action="store_true")
+    ap.add_argument("--mirrors", nargs="+")
     ap.add_argument("--tags", nargs="+")
     ap.add_argument("--index", type=pathlib.Path)
     ap.add_argument("--known", type=pathlib.Path, help="a folder with sg.json, hk.json ... as trains.py made them")
@@ -389,6 +401,8 @@ if __name__ == "__main__":
     write = lambda path, what: path.write_text(json.dumps(what, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     if a.jobs:
         print(json.dumps(jobs()))
+    elif a.mirrors:
+        print(*mirrors(a.mirrors))
     elif a.tags:
         print(*tags(a.tags))
     elif a.index:
