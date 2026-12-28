@@ -68,6 +68,9 @@ WOODED = {
 }
 WATER = {"natural": {"water", "bay"}, "waterway": {"riverbank", "dock"}, "landuse": {"reservoir", "basin"}}
 
+# The levels of the 2D map (flat.py): first and last zoom. A block is made of whole tiles of the first.
+FLAT = {"wide": (8, 11), "near": (12, 14)}
+
 # Default heights (m) by building type when OSM has no height or levels.
 HEIGHT = {"house": 7, "detached": 7, "terrace": 9, "residential": 36, "apartments": 36,
           "commercial": 24, "office": 30, "retail": 10, "industrial": 12, "warehouse": 12,
