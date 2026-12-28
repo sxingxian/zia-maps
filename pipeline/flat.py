@@ -33,12 +33,16 @@ NAMED = {"hospital": 4, "school": 7, "police": 7, "fire": 7, "clinic": 7, "libra
          "museum": 6, "hotel": 8, "park": 6, "sight": 5, "stadium": 5}
 
 
+# too many and too small to be found by: they would fill the map
+SMALL = {"kindergarten", "childcare", "clinic", "food_court", "nursing_home"}
+
+
 def use(t):
     """What a named place is, for its sign, or None"""
     if t.get("amenity") == "place_of_worship":
         return "worship"
     kind = SERVES["amenity"].get(t.get("amenity"))
-    if kind in PUBLIC:
+    if kind in PUBLIC and t.get("amenity") not in SMALL:
         return kind
     if t.get("shop") in ("mall", "department_store"):
         return "mall"
@@ -52,7 +56,7 @@ def use(t):
         return "park"
     if t.get("leisure") == "stadium":
         return "stadium"
-    if "building" in t:
+    if "building" in t or t.get("amenity") in SMALL:  # a polyclinic, a hawker centre
         kind = next((k for k, words in CALLED if re.search(words, t.get("name", ""), re.I)), None)
         return kind if kind in PUBLIC else None
     return None
@@ -80,7 +84,7 @@ class Layers:
 
 def read(pbf, out):
     """Sort the country's things into the layers."""
-    make, stops, seen = osmium.geom.WKBFactory(), Stops(), set()
+    make, stops, seen, towns = osmium.geom.WKBFactory(), Stops(), set(), []
     keys = KeyFilter(*KEYS)
     lost = 0
 
@@ -96,14 +100,14 @@ def read(pbf, out):
         said = called(t)
         if not said or not (kind or town):
             return
-        key = (said.casefold(), kind or "town", round(at.x, 3 if kind else 2), round(at.y, 3 if kind else 2))  # often mapped as a point and an area
+        if town:
+            towns.append((town, said, at, t["place"]))
+            return
+        key = (said.casefold(), kind, round(at.x, 3), round(at.y, 3))  # often mapped as a point and an area
         if key in seen:
             return
         seen.add(key)
-        rank, first = town or (NAMED[kind], 14 if NAMED[kind] > 5 else 13)
-        for level, (_, last) in FLAT.items():
-            if first <= last and (level == "near" or town):
-                out.add(level, "names", mapping(at), first, name=said, kind=kind or t["place"], r=rank)
+        out.add("near", "names", mapping(at), 14 if NAMED[kind] > 5 else 13, name=said, kind=kind, r=NAMED[kind])
 
     for o in osmium.FileProcessor(pbf).with_locations().with_areas(keys).with_filter(keys):
         t = {k.k: k.v for k in o.tags}
@@ -157,6 +161,16 @@ def read(pbf, out):
                 stops.add(t, middle.x * DEGREE, middle.y * DEGREE)
             else:
                 name(t, middle)
+    held = {}
+    for (rank, first), said, at, place in sorted(towns, key=lambda x: (x[0], x[1], x[2].x, x[2].y)):
+        # one name of a town, a city and the island it is on: the first is enough
+        others = held.setdefault(said.casefold(), [])
+        if any(at.distance(o) < (.3 if r < 2 else .04) for o, r in others):
+            continue
+        others.append((at, rank))
+        for level, (_, last) in FLAT.items():
+            if first <= last:
+                out.add(level, "names", mapping(at), first, name=said, kind=place, r=rank)
     for said, x, y, codes in stops.settle()["stations"]:
         out.add("near", "names", mapping(shapely.Point(x / DEGREE, y / DEGREE)), 12, name=said, kind="station", r=2,
                 line=codes[0][1] if codes else None, code=" ".join(c for c, _ in codes) or None)
