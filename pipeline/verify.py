@@ -26,7 +26,7 @@ for pk in m["packs"]:
     assert h.hexdigest() == pk["sha256"] and os.path.getsize(p) == pk["bytes"], f"pack: {pk['file']}"
     packs[pk["file"]] = p
 seen, ends = set(), {}
-for arc in m["archives"]:
+for arc in m["archives"] + m.get("flat", {}).get("archives", []):  # in the order they lie in the packs
     assert arc["offset"] == ends.get(arc["pack"], 0), f"gap or overlap before {arc['file']}"
     ends[arc["pack"]] = arc["offset"] + arc["bytes"]
     with open(packs[arc["pack"]], "rb") as f:
@@ -46,3 +46,5 @@ for arc in m["archives"]:
             seen.add((arc["lod"], t["file"]))
 assert all(ends.get(f, 0) == pk["bytes"] for f, pk in ((p["file"], p) for p in m["packs"])), "pack has trailing bytes"
 print(f"ok: {len(m['packs'])} packs, {len(m['archives'])} archives, {len(seen)} tiles, {m['bytes'] / 1e6:.1f} MB")
+if "flat" in m:
+    print(f"2D: {len(m['flat']['archives'])} archives, {sum(x['bytes'] for x in m['flat']['archives']) / 1e6:.1f} MB")

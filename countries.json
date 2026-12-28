@@ -3,6 +3,7 @@
   "countries": [
     {
       "code": "SG",
+      "flat": true,
       "name": "Singapore",
       "geofabrik": "asia/malaysia-singapore-brunei",
       "mirror": "asia/singapore",
@@ -14,6 +15,7 @@
       ], "detail": true},
     {
       "code": "MY",
+      "flat": true,
       "name": "Malaysia",
       "geofabrik": "asia/malaysia-singapore-brunei",
       "mirror": "asia/malaysia",

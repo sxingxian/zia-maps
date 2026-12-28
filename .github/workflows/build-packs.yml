@@ -30,6 +30,7 @@ jobs:
       matrix: ${{ steps.regions.outputs.matrix }}
       code: ${{ steps.c.outputs.code }}
       detail: ${{ steps.c.outputs.detail }}
+      flat: ${{ steps.c.outputs.flat }}
       name: ${{ steps.c.outputs.name }}
       origin: ${{ steps.c.outputs.origin }}
       true_origin: ${{ steps.c.outputs.true_origin }}
@@ -286,8 +287,49 @@ jobs:
           tar -C work/build -cf - . | split -b 1900M -d -a 2 - "work/part-$ID.tar."
           for i in 1 2 3; do gh release upload "$TAG" work/part-"$ID".tar.* --clobber && exit 0; sleep 30; done; exit 1
 
+  # The 2D map, of the whole country at once
+  flat:
+    needs: prepare
+    if: needs.prepare.outputs.flat
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write # upload its tiles to the draft release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
+          for i in 1 2 3; do  # Ubuntu mirrors fail now and then
+            sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq gdal-bin && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
+          pip install $(grep -E '^(osmium|shapely|tippecanoe)==' requirements.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          name: country
+          path: work
+      - name: Check the country files
+        run: cd work && sha256sum -c country.sha256
+      - name: Build
+        shell: bash
+        run: |
+          ogr2ogr -f GeoJSON work/land.geojson /vsizip/work/land.zip/land-polygons-split-4326/land_polygons.shp
+          python pipeline/flat.py work/country.osm.pbf --boundary work/boundary.geojson --land work/land.geojson -o work/build | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          tar -C work/build -cf - . | split -b 1900M -d -a 2 - work/part-flat.tar.
+          for i in 1 2 3; do gh release upload "$TAG" work/part-flat.tar.* --clobber && exit 0; sleep 30; done; exit 1
+
   assemble:
-    needs: [prepare, region]
+    needs: [prepare, region, flat]
+    if: ${{ !failure() && !cancelled() }} # most countries have no 2D map yet
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

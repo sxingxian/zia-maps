@@ -1,0 +1,74 @@
+"""The 2D map of the made-up town: what is in its tiles, and how they are packed."""
+import json, os, pathlib, subprocess, sys, tempfile, unittest, zipfile, io
+
+HERE = pathlib.Path(__file__).parent
+PIPE = HERE.parent / "pipeline"
+W, S, E, N = 103.83, 1.285, 103.87, 1.315
+
+
+def decode(path, z, x, y):
+    out = json.loads(subprocess.run(["tippecanoe-decode", path, str(z), str(x), str(y)], check=True, capture_output=True, text=True).stdout)
+    return {layer["properties"]["layer"]: [f["properties"] for f in layer["features"]] for layer in out["features"]}
+
+
+class Flat(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        t = cls.t = pathlib.Path(cls.tmp.name)
+        run = lambda *a: subprocess.run([sys.executable, *map(str, a)], check=True, capture_output=True, text=True)
+        run(HERE / "make_fixture.py", t)
+        (t / "b.geojson").write_text(json.dumps({"features": [{"geometry": {"type": "Polygon", "coordinates": [[[W, S], [E, S], [E, N], [W, N], [W, S]]]}}]}))
+        run(PIPE / "flat.py", t / "town.osm", "--boundary", t / "b.geojson", "--land", t / "land.geojson", "-o", t / "build")
+        (t / "build/tiles/x").write_bytes(b"3D")
+        for lod in ("island", "area", "street"):
+            (t / f"build/{lod}.json").write_text('{"tiles":[]}')
+        for out in ("one", "two"):
+            run(PIPE / "package.py", t / "build", "--code", "TT", "--name", "Town", "--version", "test", "--origin", 103.85, 1.3, "-o", t / out)
+        cls.said = run(PIPE / "verify.py", t / "one").stdout
+        cls.m = json.loads((t / "one/manifest.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def all(self, level, zoom, layer):
+        out = []
+        for p in sorted((self.t / "build/tiles").glob(f"{level}-{zoom}-*.pbf")):
+            _, z, x, y = p.stem.split("-")
+            out += decode(p, z, x, y).get(layer, [])
+        return out
+
+    def test_what_is_there(self):
+        self.assertIn("station", [n["kind"] for n in self.all("near", 12, "names")])
+        self.assertIn("Town", [n["name"] for n in self.all("near", 14, "names")])
+        self.assertTrue(self.all("near", 14, "built"))
+        self.assertFalse(self.all("near", 13, "built"))
+        self.assertTrue(self.all("near", 14, "water"))
+        self.assertEqual({"motorway", "trunk"} - {r["c"] for r in self.all("wide", 8, "roads")}, set())
+        self.assertNotIn("street", {r["c"] for r in self.all("wide", 11, "roads")})
+        self.assertIn(True, [r.get("t") for r in self.all("near", 14, "roads")])
+
+    def test_blocks(self):
+        flat = self.m["flat"]
+        self.assertEqual(self.m["archives"], [])
+        self.assertEqual({a["lod"] for a in flat["archives"]}, {"wide", "near"})
+        self.assertEqual(flat["zooms"], {"wide": [8, 11], "near": [12, 14]})
+        self.assertIn("2D:", self.said)
+        for a in flat["archives"]:
+            self.assertRegex(a["file"], r"^tt_(wide|near)_\d+_\d+_\d+\.zip$")
+            with open(self.t / "one" / a["pack"], "rb") as f:
+                f.seek(a["offset"])
+                z = zipfile.ZipFile(io.BytesIO(f.read(a["bytes"])))
+            for name in set(z.namelist()) - {"index.json"}:
+                level, zoom, x, y = name.removesuffix(".pbf").split("-")
+                up = int(zoom) - flat["zooms"][level][0]
+                self.assertEqual([(int(v) >> up) // a["size"] for v in (x, y)], a["block"])
+
+    def test_the_same_tiles_give_the_same_file(self):
+        two = json.loads((self.t / "two/manifest.json").read_text())
+        self.assertEqual([a["sha256"] for a in self.m["flat"]["archives"]], [a["sha256"] for a in two["flat"]["archives"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

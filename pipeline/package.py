@@ -20,11 +20,15 @@ A release is manifest.json, manifest.sig and the packs.
 If ZIA_MAP_SIGNING_KEY (an Ed25519 private key, PEM) is set, manifest.json is signed into
 manifest.sig (base64). The app checks it with the public key in keys/manifest-public.pem,
 then checks every archive and tile against its SHA-256 in the manifest.
+
+The 2D map (flat.py), where there is one, lies in the same packs. Its archives have a list of their own, `flat`, which apps from
+before it do not read. Its tiles are the web's (zoom, column, row from the north), so its blocks count tiles of the level's first
+zoom. They come uncompressed, so their zips are not.
 """
 import argparse, base64, datetime, hashlib, json, os, zipfile
 from collections import defaultdict
 
-from geo import LODS
+from geo import FLAT, LODS
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL)"
 # The Singapore Open Data Licence asks for this notice: which data, the day it was fetched, and a link
@@ -32,6 +36,7 @@ DETAIL = {"SG": "Contains information from LTA Lane Marking, LTA Kerb Line, LTA 
                 "which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)"}
 PACK_BYTES = 1_900_000_000  # GitHub release files must be under 2 GiB
 TOP = 256  # tiles across the biggest block
+FLAT_BYTES = 2_500_000  # the same for the 2D map, for slow phones on slow lines
 TARGET_BYTES = 8_000_000  # a neighbourhood: quick on mobile data, so zooming in to a new place waits seconds
 
 
@@ -53,6 +58,10 @@ def blocks(tiles, target=TARGET_BYTES, top=TOP):
         stack += [(half, ci, cj, g) for (ci, cj), g in kids.items()]
     return sorted(out, key=lambda b: (-b[0], b[1], b[2]))
 
+
+def put(z, name, data):
+    """Without the time of day: the same tiles give the same file, so phones keep it."""
+    z.writestr(zipfile.ZipInfo(name), data, z.compression)
 
 
 def main():
@@ -77,7 +86,7 @@ def main():
 
     tiles, where = defaultdict(list), {}
     for d in a.build:
-        for lod in LODS:
+        for lod in (*LODS, *FLAT):
             p = os.path.join(d, f"{lod}.json")
             if os.path.exists(p):
                 tiles[lod] += []  # the level built, even if it has no tiles here
@@ -91,17 +100,19 @@ def main():
     missing = [lod for lod in LODS if lod not in tiles]
     if missing:  # a half-built pack must never be published
         raise SystemExit(f"no {', '.join(missing)} tiles: that level did not build")
-    lods, archives, packs = {}, [], []
+    if any(lod in tiles for lod in FLAT) and not all(tiles.get(lod) for lod in FLAT):
+        raise SystemExit("the 2D map is only half there")
+    lods, archives, flat, packs = {}, [], [], []
     tmp = os.path.join(a.out, "archive.tmp")
     out = None
-    for lod, cfg in LODS.items():
-        for size, bi, bj, group in blocks(tiles[lod], a.target):
+    for lod in (*LODS, *(lod for lod in FLAT if lod in tiles)):
+        for size, bi, bj, group in blocks(tiles[lod], min(a.target, FLAT_BYTES) if lod in FLAT else a.target):
             group.sort(key=lambda t: t["file"])
-            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED if lod in FLAT else zipfile.ZIP_STORED) as z:
                 for t in group:
-                    z.write(os.path.join(where[t["file"]], "tiles", t["file"]), t["file"])
+                    put(z, t["file"], open(os.path.join(where[t["file"]], "tiles", t["file"]), "rb").read())
                 head = json.dumps({"lod": lod, "size": size, "block": [bi, bj]}, separators=(",", ":"))[:-1]
-                z.writestr("index.json", head + ',"tiles":[' + ",".join(t["raw"] for t in group) + "]}")
+                put(z, "index.json", head + ',"tiles":[' + ",".join(t["raw"] for t in group) + "]}")
             data = open(tmp, "rb").read()
             if out is None or packs[-1]["bytes"] + len(data) > a.pack_bytes:
                 if out:
@@ -109,13 +120,14 @@ def main():
                 packs.append({"file": f"{code}_{len(packs) + 1}.pack", "bytes": 0, "h": hashlib.sha256()})
                 out = open(os.path.join(a.out, packs[-1]["file"]), "wb")
             pk = packs[-1]
-            archives.append({"file": f"{code}_{lod}_{size}_{bi}_{bj}.zip", "lod": lod, "size": size, "block": [bi, bj],
+            (flat if lod in FLAT else archives).append({"file": f"{code}_{lod}_{size}_{bi}_{bj}.zip", "lod": lod, "size": size, "block": [bi, bj],
                              "tiles": len(group), "pack": pk["file"], "offset": pk["bytes"], "bytes": len(data),
                              "sha256": hashlib.sha256(data).hexdigest()})
             out.write(data)
             pk["h"].update(data)
             pk["bytes"] += len(data)
-        lods[lod] = {"tile": cfg["tile"]}
+        if lod in LODS:
+            lods[lod] = {"tile": LODS[lod]["tile"]}
     if out:
         out.close()
     os.remove(tmp)
@@ -136,6 +148,7 @@ def main():
         "packs": packs,
         "archives": archives,
         "lods": lods,
+        **({"flat": {"archives": flat, "zooms": FLAT}} if flat else {}),
     }
     body = json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode()
     open(os.path.join(a.out, "manifest.json"), "wb").write(body)
@@ -150,7 +163,7 @@ def main():
         print("WARNING: ZIA_MAP_SIGNING_KEY not set, manifest is unsigned")
     big = max((x["bytes"] for x in archives), default=0)
     print(f"{len(archives)} archives in {len(packs)} pack(s), "
-          f"{manifest['bytes'] / 1e6:.1f} MB, largest {big / 1e6:.1f} MB")
+          f"{manifest['bytes'] / 1e6:.1f} MB, largest {big / 1e6:.1f} MB" + (f"; 2D: {len(flat)} archives, {sum(x['bytes'] for x in flat) / 1e6:.1f} MB" if flat else ""))
 
 
 if __name__ == "__main__":
