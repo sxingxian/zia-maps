@@ -27,7 +27,7 @@ jobs:
       - id: list
         env:
           # shared by three countries; trams that cross borders; signs in other letters; lines looked at one by one
-          FEW: ${{ github.event_name == 'pull_request' && 'AE-QA-SA CZ LU GR TW SG-MY' || '' }}
+          FEW: ${{ github.event_name == 'pull_request' && 'QA-SA-AE CZ LU GR TW MY-SG' || '' }}
         run: |
           list=$(python bus/rails.py --jobs | jq -c --arg few "$FEW" '[.[] | select($few == "" or (.name as $n | $few | split(" ") | index($n)))]')
           echo "list=$list" >> "$GITHUB_OUTPUT"
