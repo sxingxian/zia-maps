@@ -122,7 +122,7 @@ def read(pbf, out):
         elif o.is_way() and ("highway" in t or t.get("railway") in TRACKS) and t.get("area") != "yes":
             road = t.get("highway", "")
             c = CLASS.get(road.removesuffix("_link"))
-            if not c and "railway" not in t:
+            if not c and t.get("railway") not in TRACKS:
                 continue
             g = geo(make.create_linestring, o)
             if g is None:

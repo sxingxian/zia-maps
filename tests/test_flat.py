@@ -1,5 +1,5 @@
 """The 2D map of the made-up town: what is in its tiles, and how they are packed."""
-import json, os, pathlib, subprocess, sys, tempfile, unittest, zipfile, io
+import json, os, pathlib, re, subprocess, sys, tempfile, unittest, zipfile, io
 
 HERE = pathlib.Path(__file__).parent
 PIPE = HERE.parent / "pipeline"
@@ -19,6 +19,9 @@ class Flat(unittest.TestCase):
         run = lambda *a: subprocess.run([sys.executable, *map(str, a)], check=True, capture_output=True, text=True)
         run(HERE / "make_fixture.py", t)
         (t / "b.geojson").write_text(json.dumps({"features": [{"geometry": {"type": "Polygon", "coordinates": [[[W, S], [E, S], [E, N], [W, N], [W, S]]]}}]}))
+        town = (t / "town.osm").read_text()  # a farm track where a railway was: Malaysia has them, and neither is drawn
+        a, b = re.findall(r'<node id="(-?\d+)"', town)[:2]
+        (t / "town.osm").write_text(town.replace("</osm>", f'<way id="999999" version="1"><nd ref="{a}"/><nd ref="{b}"/><tag k="highway" v="track"/><tag k="railway" v="abandoned"/></way></osm>'))
         run(PIPE / "flat.py", t / "town.osm", "--boundary", t / "b.geojson", "--land", t / "land.geojson", "-o", t / "build")
         (t / "build/tiles/x").write_bytes(b"3D")
         for lod in ("island", "area", "street"):
