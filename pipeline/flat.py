@@ -109,7 +109,8 @@ def read(pbf, out):
         seen.add(key)
         out.add("near", "names", mapping(at), 14 if NAMED[kind] > 5 else 13, name=said, kind=kind, r=NAMED[kind])
 
-    for o in osmium.FileProcessor(pbf).with_locations().with_areas(keys).with_filter(keys):
+    # this kind of index grows in place: big countries have hundreds of millions of points
+    for o in osmium.FileProcessor(pbf).with_locations("sparse_mmap_array").with_areas(keys).with_filter(keys):
         t = {k.k: k.v for k in o.tags}
         if o.is_node():
             if not o.location.valid():
@@ -209,7 +210,7 @@ def shore(boundary, land, out):
             y += step
 
 
-def tiles(folder, out):
+def tiles(folder, out, turned=False):
     (out / "tiles").mkdir(parents=True, exist_ok=True)
     for level, (first, last) in FLAT.items():
         made = pathlib.Path(folder) / f"{level}.tiles"
@@ -219,6 +220,8 @@ def tiles(folder, out):
         found = []
         for p in sorted(made.glob("*/*/*.pbf")):
             z, x, y = int(p.parts[-3]), int(p.parts[-2]), int(p.stem)
+            if turned:  # dateline.py turned the country half way round: back to where it lies
+                x = (x + 2 ** (z - 1)) % 2 ** z
             name = f"{level}-{z}-{x}-{y}.pbf"
             data = p.read_bytes()
             (out / "tiles" / name).write_bytes(data)
@@ -236,13 +239,14 @@ def main():
     ap.add_argument("--boundary", required=True)
     ap.add_argument("--land", required=True)
     ap.add_argument("-o", "--out", required=True, type=pathlib.Path)
+    ap.add_argument("--turned", action="store_true", help="the country crosses the date line (dateline.py)")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as folder:
         layers = Layers(folder)
         read(a.pbf, layers)
         shore(a.boundary, a.land, layers)
         layers.close()
-        tiles(folder, a.out)
+        tiles(folder, a.out, a.turned)
 
 
 if __name__ == "__main__":

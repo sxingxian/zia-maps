@@ -11,6 +11,10 @@ on:
         description: "Off: build everything but leave the release a draft, to look at first"
         type: boolean
         default: true
+      flat_only:
+        description: "Only the 2D map, added to the newest pack that is out"
+        type: boolean
+        default: false
       then:
         description: "Countries to build after this one, with spaces between (see monthly.yml)"
         default: ""
@@ -30,13 +34,13 @@ jobs:
       matrix: ${{ steps.regions.outputs.matrix }}
       code: ${{ steps.c.outputs.code }}
       detail: ${{ steps.c.outputs.detail }}
-      flat: ${{ steps.c.outputs.flat }}
+      dateline: ${{ steps.c.outputs.dateline }}
       name: ${{ steps.c.outputs.name }}
       origin: ${{ steps.c.outputs.origin }}
       true_origin: ${{ steps.c.outputs.true_origin }}
       month: ${{ steps.month.outputs.key }}
-      tag: ${{ steps.draft.outputs.tag }}
-      version: ${{ steps.draft.outputs.version }}
+      tag: ${{ steps.draft.outputs.tag || steps.out.outputs.tag }}
+      version: ${{ steps.draft.outputs.version || steps.out.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -156,6 +160,7 @@ jobs:
           DETAIL: ${{ steps.c.outputs.detail }}
       - name: Plan regions
         id: regions
+        if: ${{ !inputs.flat_only }}
         env:
           ORIGIN: ${{ steps.c.outputs.origin }}
         run: cd pipeline && python regions.py ../work/country.osm.pbf --origin $ORIGIN >> "$GITHUB_OUTPUT"
@@ -188,8 +193,21 @@ jobs:
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+      - name: The pack the 2D map goes into
+        id: out
+        if: inputs.flat_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.c.outputs.code }}
+        run: |
+          TAG=$(gh release list --limit 1000 --exclude-drafts --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | test(\"^${CODE,,}-[0-9.]+-[0-9]+\$\"))] | sort_by(.createdAt) | last | .tagName // empty")
+          [ -n "$TAG" ] || { echo "::error::no pack of $CODE is out"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#"${CODE,,}-"}" >> "$GITHUB_OUTPUT"
       - name: Draft release
         id: draft
+        if: ${{ !inputs.flat_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           CODE: ${{ steps.c.outputs.code }}
@@ -206,6 +224,7 @@ jobs:
 
   region:
     needs: prepare
+    if: ${{ !inputs.flat_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     permissions:
@@ -287,19 +306,18 @@ jobs:
           tar -C work/build -cf - . | split -b 1900M -d -a 2 - "work/part-$ID.tar."
           for i in 1 2 3; do gh release upload "$TAG" work/part-"$ID".tar.* --clobber && exit 0; sleep 30; done; exit 1
 
-  # The 2D map, of the whole country at once
+  # The 2D map, of the whole country at once. When it fails the 3D map still comes out, and "flat_only" adds it later.
   flat:
     needs: prepare
-    if: needs.prepare.outputs.flat
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    permissions:
-      contents: write # upload its tiles to the draft release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - name: Tools
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
@@ -316,20 +334,69 @@ jobs:
         run: cd work && sha256sum -c country.sha256
       - name: Build
         shell: bash
+        env:
+          TURNED: ${{ needs.prepare.outputs.dateline && '--turned' }}
         run: |
           ogr2ogr -f GeoJSON work/land.geojson /vsizip/work/land.zip/land-polygons-split-4326/land_polygons.shp
-          python pipeline/flat.py work/country.osm.pbf --boundary work/boundary.geojson --land work/land.geojson -o work/build | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Upload
+          python pipeline/flat.py work/country.osm.pbf --boundary work/boundary.geojson --land work/land.geojson $TURNED -o work/build | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: tar -C work/build -cf work/flat.tar . && (cd work && sha256sum flat.tar > flat.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flat
+          path: |
+            work/flat.tar
+            work/flat.sha256
+          retention-days: 3
+          if-no-files-found: error
+
+  # The 2D map alone, into the pack that is out. Its files go up first and the list last, so the pack is whole all the time.
+  add:
+    needs: [prepare, flat]
+    if: inputs.flat_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      CODE: ${{ needs.prepare.outputs.code }}
+      NAME: ${{ needs.prepare.outputs.name }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^(cryptography|shapely)==' requirements.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          name: flat
+          path: work
+      - run: |
+          (cd work && sha256sum -c flat.sha256 && mkdir flat && tar -xf flat.tar -C flat && rm flat.tar)
+          gh release download "$TAG" -p manifest.json -D work
+      - name: Package and sign
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
+          ZIA_MAP_SIGNING_KEY: ${{ secrets.ZIA_MAP_SIGNING_KEY }}
         run: |
-          tar -C work/build -cf - . | split -b 1900M -d -a 2 - work/part-flat.tar.
-          for i in 1 2 3; do gh release upload "$TAG" work/part-flat.tar.* --clobber && exit 0; sleep 30; done; exit 1
+          python pipeline/package.py work/flat --onto work/manifest.json --code "$CODE" --name "$NAME" --version "$VERSION" -o release | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f keys/manifest-public.pem ] && [ -f release/manifest.sig ]; then
+            python pipeline/verify.py release --added --public keys/manifest-public.pem
+          else
+            python pipeline/verify.py release --added
+          fi
+      - name: Publish
+        if: inputs.release
+        run: |
+          upload() { for i in 1 2 3; do gh release upload "$TAG" "$@" --clobber && return 0; sleep 30; done; return 1; }
+          upload release/*.pack
+          upload release/manifest.*
 
   assemble:
     needs: [prepare, region, flat]
-    if: ${{ !failure() && !cancelled() }} # most countries have no 2D map yet
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.region.result == 'success' }} # without its 2D map rather than not at all
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -347,6 +414,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install $(grep -E '^(cryptography|shapely)==' requirements.txt) # shapely brings numpy, which geo.py needs
+      - uses: actions/download-artifact@v4
+        if: needs.flat.result == 'success'
+        with:
+          name: flat
+          path: flat
       - name: Join the regions
         run: |
           gh release download "$TAG" -p 'part-*' -D work
@@ -354,6 +426,9 @@ jobs:
             p=$(basename "$f" .tar.00); d="work/parts/$p"; mkdir -p "$d"
             cat work/"$p".tar.?? | tar -xf - -C "$d"; rm work/"$p".tar.??
           done
+          if [ -f flat/flat.tar ]; then
+            (cd flat && sha256sum -c flat.sha256) && mkdir -p work/parts/flat && tar -xf flat/flat.tar -C work/parts/flat && rm flat/flat.tar
+          else echo "::warning::$CODE has no 2D map this time"; fi
           # one build dir per region: wherever a level's json sits
           find work/parts -name '*.json' -printf '%h\n' | sort -u > work/dirs.txt
       - name: Package and sign
@@ -399,7 +474,7 @@ jobs:
 
   # The next country of this line, also when this one failed. Cancelling the run ends its line.
   next:
-    needs: assemble
+    needs: [assemble, add]
     if: ${{ !cancelled() && inputs.then != '' }}
     runs-on: ubuntu-latest
     permissions:
@@ -408,7 +483,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       THEN: ${{ inputs.then }}
       RELEASE: ${{ inputs.release }}
+      FLAT: ${{ inputs.flat_only }}
     steps:
       - run: |
           read -r code rest <<< "$THEN"
-          gh workflow run build-packs.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f country="$code" -f release="$RELEASE" -f then="$rest"
+          gh workflow run build-packs.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f country="$code" -f release="$RELEASE" -f flat_only="$FLAT" -f then="$rest"

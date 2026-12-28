@@ -24,6 +24,9 @@ then checks every archive and tile against its SHA-256 in the manifest.
 The 2D map (flat.py), where there is one, lies in the same packs. Its archives have a list of their own, `flat`, which apps from
 before it do not read. Its tiles are the web's (zoom, column, row from the north), so its blocks count tiles of the level's first
 zoom. They come uncompressed, so their zips are not.
+
+With --onto manifest.json only the 2D map is packed, into files of its own, and added to that manifest of a pack that is already out:
+the version and all of the 3D map stay as they are.
 """
 import argparse, base64, datetime, hashlib, json, os, zipfile
 from collections import defaultdict
@@ -72,6 +75,7 @@ def main():
     ap.add_argument("--version", required=True)
     ap.add_argument("--features", help="features.json.gz, for the origin")
     ap.add_argument("--origin", nargs=2, type=float, help="the country's origin, instead of --features")
+    ap.add_argument("--onto", help="add the 2D map to this manifest")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--target", type=int, default=TARGET_BYTES, help="largest block in bytes (tests)")
     ap.add_argument("--pack-bytes", type=int, default=PACK_BYTES, help="largest pack file (tests)")
@@ -98,14 +102,20 @@ def main():
                     tiles[lod].append({"i": t["i"], "j": t["j"], "bytes": t["bytes"], "file": t["file"],
                                        "raw": json.dumps(t, separators=(",", ":"))})
     missing = [lod for lod in LODS if lod not in tiles]
-    if missing:  # a half-built pack must never be published
+    old = json.load(open(a.onto)) if a.onto else None
+    if old:
+        assert (old["format"], old["country"], old["version"]) == (4, a.code.upper(), a.version), "the manifest is of another pack"
+        if not any(lod in tiles for lod in FLAT) or len(missing) < len(LODS):
+            raise SystemExit("only a 2D map can be added")
+    elif missing:  # a half-built pack must never be published
         raise SystemExit(f"no {', '.join(missing)} tiles: that level did not build")
     if any(lod in tiles for lod in FLAT) and not all(tiles.get(lod) for lod in FLAT):
         raise SystemExit("the 2D map is only half there")
     lods, archives, flat, packs = {}, [], [], []
+    first = 1 + max((int(pk["file"][len(code) + 1:-5]) for pk in old["packs"]), default=0) if old else 1
     tmp = os.path.join(a.out, "archive.tmp")
     out = None
-    for lod in (*LODS, *(lod for lod in FLAT if lod in tiles)):
+    for lod in (lod for lod in (*LODS, *FLAT) if lod in tiles):
         for size, bi, bj, group in blocks(tiles[lod], min(a.target, FLAT_BYTES) if lod in FLAT else a.target):
             group.sort(key=lambda t: t["file"])
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED if lod in FLAT else zipfile.ZIP_STORED) as z:
@@ -117,7 +127,7 @@ def main():
             if out is None or packs[-1]["bytes"] + len(data) > a.pack_bytes:
                 if out:
                     out.close()
-                packs.append({"file": f"{code}_{len(packs) + 1}.pack", "bytes": 0, "h": hashlib.sha256()})
+                packs.append({"file": f"{code}_{len(packs) + first}.pack", "bytes": 0, "h": hashlib.sha256()})
                 out = open(os.path.join(a.out, packs[-1]["file"]), "wb")
             pk = packs[-1]
             (flat if lod in FLAT else archives).append({"file": f"{code}_{lod}_{size}_{bi}_{bj}.zip", "lod": lod, "size": size, "block": [bi, bj],
@@ -150,6 +160,9 @@ def main():
         "lods": lods,
         **({"flat": {"archives": flat, "zooms": FLAT}} if flat else {}),
     }
+    if old:
+        used = {x["pack"] for x in old["archives"]}  # an earlier 2D map goes, unless it shares a file with the 3D one
+        manifest = {**old, "packs": [pk for pk in old["packs"] if pk["file"] in used] + packs, "flat": manifest["flat"]}
     body = json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode()
     open(os.path.join(a.out, "manifest.json"), "wb").write(body)
 

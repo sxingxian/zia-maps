@@ -1,5 +1,5 @@
 """The 2D map of the made-up town: what is in its tiles, and how they are packed."""
-import json, os, pathlib, re, subprocess, sys, tempfile, unittest, zipfile, io
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest, zipfile, io
 
 HERE = pathlib.Path(__file__).parent
 PIPE = HERE.parent / "pipeline"
@@ -67,6 +67,30 @@ class Flat(unittest.TestCase):
                 level, zoom, x, y = name.removesuffix(".pbf").split("-")
                 up = int(zoom) - flat["zooms"][level][0]
                 self.assertEqual([(int(v) >> up) // a["size"] for v in (x, y)], a["block"])
+
+    def test_added_to_a_pack_that_is_out(self):
+        t, run = self.t, lambda *a: subprocess.run([sys.executable, *map(str, a)], check=True, capture_output=True, text=True)
+        old = {k: v for k, v in self.m.items() if k != "flat"} | {"packs": [{"file": "tt_1.pack", "bytes": 5, "sha256": "x"}], "archives": [{"file": "tt_area_1_0_0.zip", "pack": "tt_1.pack"}]}
+        (t / "only/tiles").mkdir(parents=True)
+        for level in ("wide", "near"):
+            shutil.copy(t / f"build/{level}.json", t / "only")
+        for p in (t / "build/tiles").glob("*.pbf"):
+            shutil.copy(p, t / "only/tiles")
+        out = lambda n, onto: run(PIPE / "package.py", t / "only", "--onto", onto, "--code", "TT", "--name", "Town", "--version", "test", "-o", t / n)
+        (t / "old.json").write_text(json.dumps(old))
+        out("added", t / "old.json")
+        self.assertIn("2D:", run(PIPE / "verify.py", t / "added", "--added").stdout)
+        m = json.loads((t / "added/manifest.json").read_text())
+        self.assertEqual({k: v for k, v in m.items() if k not in ("flat", "packs")}, {k: v for k, v in old.items() if k != "packs"})
+        self.assertEqual([p["file"] for p in m["packs"]], ["tt_1.pack", "tt_2.pack"])
+        self.assertEqual([a["sha256"] for a in m["flat"]["archives"]], [a["sha256"] for a in self.m["flat"]["archives"]])
+        out("again", t / "added/manifest.json")  # a new 2D map takes the place of the earlier one
+        self.assertEqual([p["file"] for p in json.loads((t / "again/manifest.json").read_text())["packs"]], ["tt_1.pack", "tt_3.pack"])
+
+    def test_turned_back(self):
+        subprocess.run([sys.executable, str(PIPE / "flat.py"), str(self.t / "town.osm"), "--boundary", str(self.t / "b.geojson"), "--land", str(self.t / "land.geojson"), "--turned", "-o", str(self.t / "turned")], check=True)
+        first = lambda d: [(t["i"], t["j"], t["sha256"]) for t in json.loads((self.t / d / "wide.json").read_text())["tiles"]]
+        self.assertEqual(sorted(first("turned")), sorted(((i + 128) % 256, j, s) for i, j, s in first("build")))
 
     def test_the_same_tiles_give_the_same_file(self):
         two = json.loads((self.t / "two/manifest.json").read_text())
