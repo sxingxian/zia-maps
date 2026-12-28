@@ -62,7 +62,7 @@ jobs:
       - uses: actions/cache@v4 # reruns do not download again
         with:
           path: few.osm.pbf
-          key: rails-${{ matrix.job.name }}-${{ steps.month.outputs.key }}-${{ hashFiles('bus/rails_fetch.sh') }}
+          key: rails2-${{ matrix.job.name }}-${{ steps.month.outputs.key }}-${{ hashFiles('bus/rails_fetch.sh') }}
       - run: "[ -f few.osm.pbf ] || bus/rails_fetch.sh \"$FROM\" few.osm.pbf $CODES"
       - name: The lines looked at one by one, from the newest release of trains.py
         env:

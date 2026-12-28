@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "bus"))
-from rails import WHERE, border, build, colour, jobs, lines_of, minutes, read, said, sewn, ways_of
+from rails import WHERE, border, build, colour, halls, height, jobs, levels, lines_of, minutes, read, said, sewn, ways_of
 
 K = 1 / 111.32
 # Along the equator, a kilometre between two nodes: a tram there and back, one that turns back early, a metro in pieces, a neighbour's, one not built yet
@@ -42,8 +42,8 @@ class Rails(unittest.TestCase):
         cls.dir = tempfile.TemporaryDirectory()
         cls.file = str(pathlib.Path(cls.dir.name) / "few.osm")
         pathlib.Path(cls.file).write_text(osm(), encoding="utf-8")
-        routes, codes = read(cls.file)
-        cls.routes, cls.found = routes, build(routes, codes, border(cls.file, "LV"))
+        routes, codes, cls.doors, cls.gates = read(cls.file)
+        cls.routes, cls.found = routes, build(routes, codes, border(cls.file, "LV"), None, cls.doors, cls.gates)
 
     @classmethod
     def tearDownClass(cls):
@@ -70,6 +70,19 @@ class Rails(unittest.TestCase):
     def test_the_same_number_in_two_cities_is_two_lines(self):
         fives = [r for r in self.routes if r["ref"] == "5" and not r["master"]]
         self.assertEqual(len(lines_of(fives)), 2)
+
+    def test_how_high_the_track_lies(self):
+        self.assertEqual([height(t) for t in ({"layer": "-3", "tunnel": "yes"}, {"tunnel": "yes"}, {"bridge": "viaduct"}, {"layer": "-2;-1"}, {"layer": "x"}, {})], [-3, -1, 1, -2, 0, 0])
+
+    def test_a_stop_takes_the_nearest_track_and_platform(self):
+        route = {"levels": [([(0, 0), (K, 0)], -2), ([(K, 0), (2 * K, 0)], 0)], "plats": [((0, .001 * K), "3")]}
+        self.assertEqual(levels(route, [(0, 0), (1.9 * K, 0)]), {"deep": [-2, 0], "plats": ["3", ""]})
+        self.assertEqual(levels({"levels": [([(0, 0), (K, 0)], 0)], "plats": []}, [(0, 0)]), {})
+
+    def test_exits_and_the_hall_go_to_the_nearest_station(self):
+        stations = [["Dome", 0, 0, [], []], ["Ezers", 1000, 0, [["C", 1001, 0, ""]], []]]
+        halls(stations, [("B", (0, .001), "Dome"), ("A2", (0, .001), "Old Street"), ("", (0, 0), "No letter"), ("Z", (.5, .5), "Far")], [((0, 0), -1), ((0, 0), -1), ((0, 0), 0)])
+        self.assertEqual(stations, [["Dome", 0, 0, [["A2", 0, 100, "Old Street"], ["B", 0, 100, ""]], [], -1], ["Ezers", 1000, 0, [["C", 1001, 0, ""]], []]])
 
     def test_a_branch_stays(self):
         way = lambda i, names: {"id": i, "whole": True, "stops": [(n, (0, 0)) for n in names]}
