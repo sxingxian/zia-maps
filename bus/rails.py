@@ -274,6 +274,11 @@ def tell(code, found):
     ok, holes = sum("road" in l for l in drawn), sum("pieces" in l for l in drawn)
     print(f"{code}: {len(own)} lines ({', '.join(f'{n} {k}' for k, n in kinds.most_common())}), {len(found['stations'])} stations; "
           f"tracks: {ok} whole, {holes} in pieces, {len(drawn) - ok - holes} none; {sum('every' in l for l in lines)} of {len(lines)} ways say how often")
+    for i in sorted(own):  # each once, to look them over in the log
+        ways = [l for l in lines if l["line"] == i]
+        w = max(ways, key=lambda l: len(l["stops"]))
+        name = lambda k: found["stations"][w["stops"][k]][0]
+        print(f"  {w['kind']} {w['no'] or '-'} {w['name']}, {w['colour']}: {name(0)} to {name(-1)}, {len(w['stops'])} stops, {round(w['secs'][-1] / 60)} min, {len(ways)} ways")
 
 
 if __name__ == "__main__":
