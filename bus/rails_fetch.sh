@@ -5,7 +5,7 @@
 set -euo pipefail
 from=$1 out=$2; shift 2
 t=$(mktemp -d -p .); trap 'rm -rf "$t"' EXIT
-get() { curl -fsSL --retry 2 --retry-all-errors --retry-delay 20 -o "$@"; }
+get() { curl -fsSL --connect-timeout 30 --speed-limit 50000 --speed-time 60 --retry 2 --retry-all-errors --retry-delay 20 -o "$@"; }
 geofabrik() {
   local g=https://download.geofabrik.de/$from-latest.osm.pbf
   get "$t/md5" "$g.md5" && get "$t/all.pbf" "$g" && echo "$(cut -d' ' -f1 "$t/md5")  $t/all.pbf" | md5sum -c -
