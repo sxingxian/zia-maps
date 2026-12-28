@@ -1,0 +1,114 @@
+# The metro, light rail and tram lines of every country that has some, as one release such as rails-2026.12.28-3.
+# On a pull request a few countries are built and checked, and nothing is published.
+name: Rails
+on:
+  schedule:
+    - cron: "0 20 5 * *" # 04:00 Singapore time on the 6th, after the maps and the roads
+  workflow_dispatch:
+  pull_request:
+    paths: [bus/rails.py, bus/rails_fetch.sh, bus/trains.py, bus/lines.py, .github/workflows/rails.yml]
+permissions:
+  contents: read
+concurrency:
+  group: rails-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
+      - id: list
+        env:
+          # shared by three countries; trams that cross borders; signs in other letters; lines looked at one by one
+          FEW: ${{ github.event_name == 'pull_request' && 'QA-SA-AE CZ LU GR TW MY-SG' || '' }}
+        run: |
+          list=$(python bus/rails.py --jobs | jq -c --arg few "$FEW" '[.[] | select($few == "" or (.name as $n | $few | split(" ") | index($n)))]')
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+  build:
+    needs: jobs
+    strategy:
+      fail-fast: false # one country must not stop another
+      max-parallel: 8 # Geofabrik turns runners away when many download at once
+      matrix:
+        job: ${{ fromJSON(needs.jobs.outputs.list) }}
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      FROM: ${{ matrix.job.from }}
+      CODES: ${{ matrix.job.codes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        if: contains(fromJSON('["US", "RU", "FR", "DE", "CA", "JP"]'), matrix.job.name)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
+          sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool
+          pip install $(grep -E '^(osmium|shapely)==' requirements.txt)
+      - id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4 # reruns do not download again
+        with:
+          path: few.osm.pbf
+          key: rails2-${{ matrix.job.name }}-${{ steps.month.outputs.key }}-${{ hashFiles('bus/rails_fetch.sh') }}
+      - run: "[ -f few.osm.pbf ] || bus/rails_fetch.sh \"$FROM\" few.osm.pbf $CODES"
+      - name: The lines looked at one by one, from the newest release of trains.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir known
+          for code in ${CODES,,}; do
+            tag=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq "[.[] | select(.tagName | test(\"^trains-$code-[0-9]\"))] | max_by(.tagName | split(\"-\") | last | tonumber) | .tagName // empty")
+            [ -z "$tag" ] || gh release download "$tag" -p trains.json -O "known/$code.json"
+          done
+      - name: Build
+        shell: bash
+        run: python bus/rails.py few.osm.pbf $CODES -o out --known known | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rails-${{ matrix.job.name }}
+          path: out
+          retention-days: 5
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rails-*
+          merge-multiple: true
+          path: new
+      - name: Put together and publish
+        run: |
+          releases() { gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | sort_by(.tagName | split("-") | last | tonumber) | reverse | .[].tagName'; }
+          mkdir out
+          old=$(releases | head -1)
+          [ -z "$old" ] || gh release download "$old" -p '??.json' -D out # a country that failed this time stays as it was
+          cp new/??.json out/
+          python bus/rails.py --index out | tee -a "$GITHUB_STEP_SUMMARY"
+          version="$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER"
+          gh release create "rails-$version" out/* --latest=false --title "Rails $version" --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL)."
+          releases | tail -n +3 | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done # phones may still be fetching the one before
