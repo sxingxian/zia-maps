@@ -32,4 +32,4 @@ jobs:
           codes = [c['code'] for c in json.load(open('countries.json'))['countries'] if c['code'] not in os.environ['SKIP'].split()]
           codes.sort(key=lambda c: c not in ('SG', 'MY'))
           for n in range(min(4, len(codes))): print(*codes[n::4])" |
-            while read -r code rest; do gh workflow run build-packs.yml --ref "$GITHUB_REF_NAME" -f country="$code" -f then="$rest"; done
+            while read -r code rest; do gh workflow run build-packs.yml --ref "$GITHUB_REF_NAME" -f country="$code" -f since=999999 -f then="$rest"; done # since: a new month, so none is left out
