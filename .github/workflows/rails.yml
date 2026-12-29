@@ -32,7 +32,7 @@ jobs:
       - id: list
         env:
           # shared by three countries; trams that cross borders; signs in other letters; lines looked at one by one
-          FEW: ${{ github.event_name == 'pull_request' && 'QA-SA-AE CZ LU GR TW MY-SG' || github.event.schedule == '30 18 * * 1' && 'none' || inputs.only }}
+          FEW: ${{ github.event_name == 'pull_request' && 'QA-SA-AE CZ LU GR TW MY-SG GB' || github.event.schedule == '30 18 * * 1' && 'none' || inputs.only }}
         run: |
           list=$(python bus/rails.py --jobs | jq -c --arg few "$FEW" '[.[] | select($few == "" or (.name as $n | $few | split(" ") | index($n)))]')
           echo "list=$list" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,9 @@ jobs:
           done
       - name: Build
         shell: bash
-        run: python bus/rails.py few.osm.pbf $CODES -o out --known known | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python bus/rails.py few.osm.pbf $CODES -o out --known known | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$CODES" != GB ] || python bus/rails_london.py out/gb.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: rails-${{ matrix.job.name }}

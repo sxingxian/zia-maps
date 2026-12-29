@@ -111,6 +111,7 @@ timetables of `bus/rails_feeds.json` on those lines (`fr-times.json`). A timetab
 terms were read: Zia has a paid plan, so they must allow commercial use, and "credit" is what the app shows. Read, and
 not used: Turin (not for commercial use), Lyon and Paris (their licence asks for more than a credit, and Lyon wants an
 account), Vancouver (its operator must be told first), Montreal (no apps about the times of its metro).
+`bus/rails_london.py` gives the stations of London the numbers with which the app asks for live times.
 
 To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
 
