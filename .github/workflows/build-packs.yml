@@ -341,9 +341,9 @@ jobs:
           TURNED: ${{ needs.prepare.outputs.dateline && '--turned' }}
         run: |
           ogr2ogr -f GeoJSON work/land.geojson /vsizip/work/land.zip/land-polygons-split-4326/land_polygons.shp
-          python pipeline/flat.py work/country.osm.pbf --boundary work/boundary.geojson --land work/land.geojson $TURNED -o work/build | tee -a "$GITHUB_STEP_SUMMARY"
+          python pipeline/flat.py work/country.osm.pbf --boundary work/boundary.geojson --land work/land.geojson $TURNED -o work/flat.tar | tee -a "$GITHUB_STEP_SUMMARY"
           df -h /
-      - run: rm -rf work/country.* work/land.* && tar -C work/build --remove-files -cf work/flat.tar tiles wide.json near.json && (cd work && sha256sum flat.tar > flat.sha256)
+      - run: cd work && sha256sum flat.tar > flat.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: flat

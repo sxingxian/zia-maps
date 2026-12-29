@@ -5,11 +5,12 @@ usage: python pipeline/flat.py COUNTRY.osm.pbf --boundary boundary.geojson --lan
 wide: the whole country from high up (zoom 8 to 11). near: streets, buildings and names (12 to 14; the phone draws 14 from there on).
 A near tile covers what the wide one shows of its spot (`base`), so a part that is not on the phone yet still has the big roads.
 Writes build/<level>.json and build/tiles/<level>-<z>-<x>-<y>.pbf, which package.py puts into blocks like the tiles of the 3D map.
+With -o build.tar they go straight into that file: Canada has millions, and reading them all back takes half an hour.
 
 Layers: base (near only), water, green (kind: wood, park), built (n: house number), roads (c: class, name, b: bridge, t: tunnel),
 rails, names (kind, name, r: the lower, the sooner it shows; `line`: colour of a station's line).
 """
-import argparse, hashlib, json, os, pathlib, re, sqlite3, subprocess, tempfile, zlib
+import argparse, hashlib, io, json, os, pathlib, re, sqlite3, subprocess, tarfile, tempfile, zlib
 
 import osmium
 import shapely
@@ -210,8 +211,34 @@ def shore(boundary, land, out):
             y += step
 
 
+class Tar:
+    def __init__(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.file = tarfile.open(path, "w")
+
+    def put(self, name, data):
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        self.file.addfile(info, io.BytesIO(data))
+        self.file.members.clear()  # it would remember each of them
+
+    def close(self):
+        self.file.close()
+
+
+class Folder:
+    def __init__(self, path):
+        self.path = path
+        (path / "tiles").mkdir(parents=True, exist_ok=True)
+
+    def put(self, name, data):
+        (self.path / name).write_bytes(data)
+
+    def close(self):
+        pass
+
+
 def tiles(folder, out, turned=False):
-    (out / "tiles").mkdir(parents=True, exist_ok=True)
     for level, (first, last) in FLAT.items():
         made = pathlib.Path(folder) / f"{level}.mbtiles"  # one file: millions of small ones fill the disk
         layers = [a for f in sorted(pathlib.Path(folder).glob(f"{level}.*")) if f.is_file() for a in ("-L", f"{f.suffix[1:]}:{f}")]
@@ -227,14 +254,14 @@ def tiles(folder, out, turned=False):
             if turned:  # dateline.py turned the country half way round: back to where it lies
                 x = (x + 2 ** (z - 1)) % 2 ** z
             name = f"{level}-{z}-{x}-{y}.pbf"
-            (out / "tiles" / name).write_bytes(data)
+            out.put(f"tiles/{name}", data)
             up = z - first
             found.append({"i": x >> up, "j": y >> up, "file": name, "bytes": len(zlib.compress(data)), "sha256": hashlib.sha256(data).hexdigest()})
         db.close()
         made.unlink()
         if not found:
             raise SystemExit(f"no {level} tiles")
-        (out / f"{level}.json").write_text(json.dumps({"tiles": found}, separators=(",", ":")))
+        out.put(f"{level}.json", json.dumps({"tiles": found}, separators=(",", ":")).encode())
         print(f"{level}: {len(found)} tiles, {sum(t['bytes'] for t in found) / 1e6:.1f} MB, largest tile {max(t['bytes'] for t in found) / 1e3:.0f} KB")
 
 
@@ -251,7 +278,9 @@ def main():
         read(a.pbf, layers)
         shore(a.boundary, a.land, layers)
         layers.close()
-        tiles(folder, a.out, a.turned)
+        out = (Tar if a.out.suffix == ".tar" else Folder)(a.out)
+        tiles(folder, out, a.turned)
+        out.close()
 
 
 if __name__ == "__main__":
