@@ -1,0 +1,188 @@
+{
+ "AT": [
+  {
+   "url": "https://www.wienerlinien.at/ogd_realtime/doku/ogd/gtfs/gtfs.zip",
+   "credit": "Wiener Linien",
+   "terms": "https://www.wienerlinien.at/open-data"
+  }
+ ],
+ "AU": [
+  {
+   "url": "https://www.transport.act.gov.au/googletransit/google_transit_lr.zip",
+   "credit": "Transport Canberra (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ],
+ "CA": [
+  {
+   "url": "https://opendata.toronto.ca/toronto.transit.commission/ttc-routes-and-schedules/OpenData_TTC_Schedules.zip",
+   "credit": "Toronto Transit Commission (Open Government Licence – Toronto)",
+   "terms": "https://open.toronto.ca/open-data-licence/"
+  }
+ ],
+ "CH": [
+  {
+   "url": "https://data.opentransportdata.swiss/dataset/timetable-{year}-gtfs2020/permalink",
+   "credit": "opentransportdata.swiss",
+   "terms": "https://opendata.swiss/en/terms-of-use"
+  }
+ ],
+ "CZ": [
+  {
+   "url": "https://data.pid.cz/PID_GTFS.zip",
+   "credit": "ROPID (CC BY 4.0)",
+   "terms": "https://pid.cz/o-systemu/opendata/"
+  }
+ ],
+ "DE": [
+  {
+   "url": "https://download.gtfs.de/germany/nv_free/latest.zip",
+   "credit": "DELFI e.V., gtfs.de (CC BY 4.0)",
+   "terms": "https://gtfs.de/en/feeds/de_nv"
+  }
+ ],
+ "ES": [
+  {
+   "url": "https://crtm.maps.arcgis.com/sharing/rest/content/items/5c7f2951962540d69ffe8f640d94c246/data",
+   "credit": "Powered by CRTM",
+   "terms": "https://www.crtm.es/licencia-de-uso"
+  },
+  {
+   "url": "https://www.arcgis.com/sharing/rest/content/items/aaed26cc0ff64b0c947ac0bc3e033196/data",
+   "credit": "Powered by CRTM",
+   "terms": "https://www.crtm.es/licencia-de-uso"
+  },
+  {
+   "url": "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/metrobilbao.zip",
+   "credit": "Metro Bilbao, CTB (CC BY 4.0)",
+   "terms": "https://data.ctb.eus/en/pages/legal-notice"
+  }
+ ],
+ "FI": [
+  {
+   "url": "https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip",
+   "credit": "© HSL (CC BY 4.0)",
+   "terms": "https://hsl.fi/en/opendata"
+  }
+ ],
+ "FR": [
+  {
+   "url": "https://bdx.mecatran.com/utw/ws/gtfsfeed/static/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt",
+   "credit": "Bordeaux Métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://chouette.enroute.mobi/api/v1/datas/Irigo/gtfs.zip",
+   "credit": "Angers Loire Métropole (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+ ],
+ "GB": [
+  {
+   "url": "https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip",
+   "credit": "Transport for Greater Manchester (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+ ],
+ "IE": [
+  {
+   "url": "https://www.transportforireland.ie/transitData/Data/GTFS_LUAS.zip",
+   "credit": "National Transport Authority (CC BY 4.0)",
+   "terms": "https://www.transportforireland.ie/transitData/PT_Data.html"
+  }
+ ],
+ "IT": [
+  {
+   "url": "https://dati.comune.milano.it/gtfs.zip",
+   "credit": "Comune di Milano (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ],
+ "JP": [
+  {
+   "url": "https://api-public.odpt.org/api/v4/files/Toei/data/Toei-Train-GTFS.zip",
+   "credit": "Bureau of Transportation, Tokyo Metropolitan Government (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "url": "https://mkuran.pl/gtfs/tokyo/rail.zip",
+   "credit": "Akihiko Kusanagi (MIT)",
+   "terms": "https://mkuran.pl/gtfs/"
+  }
+ ],
+ "LU": [
+  {
+   "url": "https://data.public.lu/en/datasets/r/d99461d8-62f4-4bbe-99d8-482a9fb7dd08",
+   "credit": "Administration des transports publics (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ],
+ "NL": [
+  {
+   "url": "https://gtfs.ovapi.nl/gtfs-nl.zip",
+   "credit": "OVapi (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+ ],
+ "PL": [
+  {
+   "url": "https://mkuran.pl/gtfs/gzm.zip",
+   "credit": "Zarząd Transportu Metropolitalnego, Mikołaj Kuranowski (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "url": "https://www.zditm.szczecin.pl/storage/gtfs/gtfs.zip",
+   "credit": "ZDiTM Szczecin (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+   "url": "https://ckan.multimediagdansk.pl/dataset/c24aa637-3619-4dc2-a171-a23eec8f2172/resource/30e783e4-2bec-4a7d-bb22-ee3e3b26ca96/download/gtfsgoogle.zip",
+   "credit": "ZTM Gdańsk (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+   "url": "https://mkuran.pl/gtfs/bydgoszcz.zip",
+   "credit": "ZDMiKP Bydgoszcz (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+   "url": "https://mkuran.pl/gtfs/torun.zip",
+   "credit": "UM Toruń (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+   "url": "https://mkuran.pl/gtfs/elblag.zip",
+   "credit": "ZKM Elbląg (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+ ],
+ "TH": [
+  {
+   "url": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip",
+   "credit": "Office of Transport and Traffic Policy and Planning (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ],
+ "US": [
+  {
+   "url": "https://cdn.mbta.com/MBTA_GTFS.zip",
+   "credit": "MassDOT",
+   "terms": "https://www.mass.gov/files/documents/2017/10/27/develop_license_agree_0.pdf"
+  },
+  {
+   "url": "https://www.transitchicago.com/downloads/sch_data/google_transit.zip",
+   "credit": "Chicago Transit Authority",
+   "terms": "https://www.transitchicago.com/downloads/sch_data/developers_license_agreement.htm"
+  },
+  {
+   "url": "https://www.bart.gov/dev/schedules/google_transit.zip",
+   "credit": "BART",
+   "terms": "https://www.bart.gov/schedules/developers/developer-license-agreement"
+  },
+  {
+   "url": "https://www.sdmts.com/google_transit_files/google_transit.zip",
+   "credit": "San Diego MTS",
+   "terms": "https://www.sdmts.com/business-center-developers/terms-and-conditions"
+  }
+ ]
+}

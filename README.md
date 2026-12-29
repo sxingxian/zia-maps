@@ -103,6 +103,15 @@ times that the two cities publish in one piece.
 OpenStreetMap (release `trains-<country>-<version>`, made by the workflow of the roads). How long a train takes comes
 from the length of its track; how often it comes is written in the script, with where that was read.
 
+## Trains
+
+`bus/rails.py` writes the metro, light rail and tram lines of every country from OpenStreetMap, one release
+`rails-<version>` for all of them (workflow **Rails**, once a month). Once a week `bus/rails_times.py` puts the public
+timetables of `bus/rails_feeds.json` on those lines (`fr-times.json`). A timetable goes into that list only after its
+terms were read: Zia has a paid plan, so they must allow commercial use, and "credit" is what the app shows. Read, and
+not used: Turin (not for commercial use), Lyon and Paris (their licence asks for more than a credit, and Lyon wants an
+account), Vancouver (its operator must be told first).
+
 To try the builder: `bus/fetch.sh MY zips live && mkdir -p prev && python3 bus/publish.py MY zips prev out`.
 
 ## Roads
