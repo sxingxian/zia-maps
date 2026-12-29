@@ -1,5 +1,5 @@
 """The 2D map of the made-up town: what is in its tiles, and how they are packed."""
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest, zipfile, io
+import json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, unittest, zipfile, io
 
 HERE = pathlib.Path(__file__).parent
 PIPE = HERE.parent / "pipeline"
@@ -102,6 +102,14 @@ class Flat(unittest.TestCase):
         have = {(t["file"], t["sha256"]) for t in near}
         towns = [t["file"] for t in json.loads((self.t / "build/near.json").read_text())["tiles"] if "-14-" in t["file"] and t["bytes"] > 600]
         self.assertTrue(towns and set(towns) <= {f for f, _ in have})
+
+    def test_straight_into_one_file(self):
+        subprocess.run([sys.executable, str(PIPE / "flat.py"), str(self.t / "town.osm"), "--boundary", str(self.t / "b.geojson"), "--land", str(self.t / "land.geojson"), "-o", str(self.t / "one.tar")], check=True)
+        with tarfile.open(self.t / "one.tar") as tar:
+            inside = {m.name: tar.extractfile(m).read() for m in tar}
+        self.assertEqual(inside.keys(), {"wide.json", "near.json"} | {f"tiles/{p.name}" for p in (self.t / "build/tiles").glob("*.pbf")})
+        for name, data in inside.items():
+            self.assertEqual(data, (self.t / "build" / name).read_bytes())
 
     def test_the_same_tiles_give_the_same_file(self):
         two = json.loads((self.t / "two/manifest.json").read_text())
