@@ -313,7 +313,7 @@ jobs:
   flat:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 360 # Russia takes 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
