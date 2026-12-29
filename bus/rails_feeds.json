@@ -11,6 +11,12 @@
    "url": "https://www.transport.act.gov.au/googletransit/google_transit_lr.zip",
    "credit": "Transport Canberra (CC BY 4.0)",
    "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "url": "https://opendata.transport.vic.gov.au/dataset/3f4e292e-7f8a-4ffe-831f-1953be0fe448/resource/8af7737c-5c9e-4022-aa98-911aa04370a7/download/gtfs.zip",
+   "credit": "Transport Victoria (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "inside": "3/google_transit.zip"
   }
  ],
  "CA": [
@@ -18,6 +24,11 @@
    "url": "https://opendata.toronto.ca/toronto.transit.commission/ttc-routes-and-schedules/OpenData_TTC_Schedules.zip",
    "credit": "Toronto Transit Commission (Open Government Licence – Toronto)",
    "terms": "https://open.toronto.ca/open-data-licence/"
+  },
+  {
+   "url": "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/GTFS/GTFS.zip",
+   "credit": "City of Edmonton",
+   "terms": "https://www.edmonton.ca/sites/default/files/public-files/assets/Web-version2.1-OpenDataAgreement.pdf"
   }
  ],
  "CH": [
@@ -96,6 +107,11 @@
    "url": "https://dati.comune.milano.it/gtfs.zip",
    "credit": "Comune di Milano (CC BY 4.0)",
    "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "url": "https://romamobilita.it/sites/default/files/rome_static_gtfs.zip",
+   "credit": "Roma Servizi per la Mobilità (CC BY 3.0 IT)",
+   "terms": "https://creativecommons.org/licenses/by/3.0/it/"
   }
  ],
  "JP": [
@@ -117,11 +133,35 @@
    "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  ],
+ "MY": [
+  {
+   "url": "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-rail-kl",
+   "credit": "Prasarana, data.gov.my (CC BY 4.0)",
+   "terms": "https://developer.data.gov.my/realtime-api/gtfs-static"
+  }
+ ],
  "NL": [
   {
    "url": "https://gtfs.ovapi.nl/gtfs-nl.zip",
    "credit": "OVapi (CC0)",
    "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+ ],
+ "NO": [
+  {
+   "url": "https://storage.googleapis.com/marduk-production/outbound/gtfs/rb_rut-aggregated-gtfs.zip",
+   "credit": "Ruter, Entur (NLOD)",
+   "terms": "https://data.norge.no/nlod/en/2.0"
+  },
+  {
+   "url": "https://storage.googleapis.com/marduk-production/outbound/gtfs/rb_sky-aggregated-gtfs.zip",
+   "credit": "Skyss, Entur (NLOD)",
+   "terms": "https://data.norge.no/nlod/en/2.0"
+  },
+  {
+   "url": "https://storage.googleapis.com/marduk-production/outbound/gtfs/rb_atb-aggregated-gtfs.zip",
+   "credit": "AtB, Entur (NLOD)",
+   "terms": "https://data.norge.no/nlod/en/2.0"
   }
  ],
  "PL": [

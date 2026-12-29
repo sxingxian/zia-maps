@@ -124,9 +124,13 @@ class Map:
         return best[1], [next((i for _, i in s if i in its), None) for s in around]
 
 
-def read(path, on, today):
+def read(path, on, today, inside=None):
     """The ways of one timetable: {(line, stops): {...}}, its time zone, what found no line, lines left out, and the first and last day it knows."""
     z = zipfile.ZipFile(path)
+    if inside:  # a zip of zips
+        if z.getinfo(inside).file_size > MOST // 10:
+            raise ValueError(f"{inside} is too big")
+        z = zipfile.ZipFile(io.BytesIO(z.read(inside)))
     zone = next((a for a, in table(z, "agency.txt", "agency_timezone") if a), "")
     days = services(z, today)
     routes = {}
@@ -195,7 +199,7 @@ def read(path, on, today):
 
 
 def build(rails, feeds, files, today=None):
-    """`feeds`: [{"credit", "terms"}], the best one first; `files`: where each was saved."""
+    """`feeds`: [{"credit", "terms", "inside": the zip in the zip}], the best one first; `files`: where each was saved."""
     today = today or int(date.today().strftime("%Y%m%d"))
     on, taken, out = Map(rails), {}, {"format": 1, "from": today, "days": DAYS, "zones": [], "credits": [], "services": [], "ways": []}
 
@@ -206,7 +210,7 @@ def build(rails, feeds, files, today=None):
 
     for n, (feed, path) in enumerate(zip(feeds, files)):
         try:
-            ways, zone, lost, holes, span = read(path, on, today)
+            ways, zone, lost, holes, span = read(path, on, today, feed.get("inside"))
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:  # one bad timetable must not stop the others
             print(f"  {feed['credit']}: {e!r}"[:300])
             continue

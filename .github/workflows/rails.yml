@@ -106,15 +106,13 @@ jobs:
           path: new
       - name: The timetables of each country, on its lines
         shell: bash
-        env:
-          FEW: ${{ github.event_name == 'pull_request' && 'CZ LU' || '' }}
         run: |
           mkdir -p lines zips times new
           tag=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | max_by(.tagName | split("-") | last | tonumber) | .tagName // empty')
           [ -z "$tag" ] || gh release download "$tag" -p '??.json' -D lines
           cp new/??.json lines/ 2>/dev/null || true
           year=$(date -u -d '+20 days' +%Y) # some start a new file before the year does
-          for code in ${FEW:-$(jq -r 'keys[]' bus/rails_feeds.json)}; do
+          for code in $(jq -r 'keys[]' bus/rails_feeds.json); do
             [ -f "lines/${code,,}.json" ] || continue
             jq -r --arg c "$code" --arg y "$year" '.[$c] | to_entries[] | "\(.key)\t\(.value.url | gsub("\\{year\\}"; $y))"' bus/rails_feeds.json | while IFS=$'\t' read -r n url; do
               curl -sSLf --retry 3 --max-time 900 --max-filesize 1000000000 -A 'zia-maps timetables' -o "zips/$code-$n.zip" "$url" || echo "$code-$n: not there today"
