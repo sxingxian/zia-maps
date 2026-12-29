@@ -124,8 +124,8 @@ class Map:
         return best[1], [next((i for _, i in s if i in its), None) for s in around]
 
 
-def read(path, on, today, inside=None):
-    """The ways of one timetable: {(line, stops): {...}}, its time zone, what found no line, lines left out, and the first and last day it knows."""
+def read(path, on, today, inside=None, metro=False):
+    """The ways of one timetable: {(line, stops): {...}}, its time zone, what found no line, lines left out, and the first and last day it knows. `metro`: it calls its metro a railway."""
     z = zipfile.ZipFile(path)
     if inside:  # a zip of zips
         if z.getinfo(inside).file_size > MOST // 10:
@@ -136,7 +136,7 @@ def read(path, on, today, inside=None):
     routes = {}
     for rid, no, name, kind in table(z, "routes.txt", "route_id", "route_short_name", "route_long_name", "route_type"):
         if kind.isdigit() and int(kind) in RAIL:
-            routes[rid] = words(no, 24), words(name), int(kind) == 2 or 100 <= int(kind) < 118
+            routes[rid] = words(no, 24), words(name), not metro and (int(kind) == 2 or 100 <= int(kind) < 118)
     trips = {t: (r, s, words(h, 60)) for t, r, s, h in table(z, "trips.txt", "trip_id", "route_id", "service_id", "trip_headsign") if r in routes and s in days}
     calls = defaultdict(list)
     for t, stop, n, a, d in table(z, "stop_times.txt", "trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"):
@@ -199,7 +199,7 @@ def read(path, on, today, inside=None):
 
 
 def build(rails, feeds, files, today=None):
-    """`feeds`: [{"credit", "terms", "inside": the zip in the zip}], the best one first; `files`: where each was saved."""
+    """`feeds`: [{"credit", "terms", "inside": the zip in the zip, "metro": true where its metro is called a railway}], the best one first; `files`: where each was saved."""
     today = today or int(date.today().strftime("%Y%m%d"))
     on, taken, out = Map(rails), {}, {"format": 1, "from": today, "days": DAYS, "zones": [], "credits": [], "services": [], "ways": []}
 
@@ -210,7 +210,7 @@ def build(rails, feeds, files, today=None):
 
     for n, (feed, path) in enumerate(zip(feeds, files)):
         try:
-            ways, zone, lost, holes, span = read(path, on, today, feed.get("inside"))
+            ways, zone, lost, holes, span = read(path, on, today, feed.get("inside"), feed.get("metro", False))
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:  # one bad timetable must not stop the others
             print(f"  {feed['credit']}: {e!r}"[:300])
             continue

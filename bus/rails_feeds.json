@@ -17,6 +17,11 @@
    "credit": "Transport Victoria (CC BY 4.0)",
    "terms": "https://creativecommons.org/licenses/by/4.0/",
    "inside": "3/google_transit.zip"
+  },
+  {
+   "url": "https://gtfs.adelaidemetro.com.au/v1/static/latest/google_transit.zip",
+   "credit": "Government of South Australia (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  ],
  "CA": [
@@ -50,6 +55,13 @@
    "url": "https://download.gtfs.de/germany/nv_free/latest.zip",
    "credit": "DELFI e.V., gtfs.de (CC BY 4.0)",
    "terms": "https://gtfs.de/en/feeds/de_nv"
+  }
+ ],
+ "DK": [
+  {
+   "url": "https://www.rejseplanen.info/labs/GTFS.zip",
+   "credit": "Rejseplanen (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  ],
  "ES": [
@@ -86,6 +98,111 @@
    "url": "https://chouette.enroute.mobi/api/v1/datas/Irigo/gtfs.zip",
    "credit": "Angers Loire Métropole (ODbL)",
    "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/81678/download",
+   "credit": "Tisséo Collectivités (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://media.ilevia.fr/opendata/gtfs.zip",
+   "credit": "Métropole Européenne de Lille (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://eu.ftp.opendatasoft.com/star/gtfs/GTFS_STAR_BUS_METRO_EN_COURS.zip",
+   "credit": "STAR, Rennes Métropole (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://opendata.cts-strasbourg.eu/google_transit.zip",
+   "credit": "CTS (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/84101/download",
+   "credit": "Nantes Métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://chouette.enroute.mobi/api/v1/datas/OpendataRLA/gtfs.zip",
+   "credit": "Métropole Nice Côte d'Azur (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/39589/download",
+   "credit": "Métropole d'Aix-Marseille-Provence (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip",
+   "credit": "Montpellier Méditerranée Métropole (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://data.mobilites-m.fr/api/gtfs/SEM",
+   "credit": "SMMAG (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/80742/download",
+   "credit": "DiviaMobilités (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/43286/download",
+   "credit": "Brest métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/64973/download",
+   "credit": "Métropole Rouen Normandie (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/80594/download",
+   "credit": "Grand Reims (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/80787/download",
+   "credit": "Mulhouse Alsace Agglomération (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/80590/download",
+   "credit": "Grand Besançon Métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/80694/download",
+   "credit": "Tours Métropole Val de Loire (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/83751/download",
+   "credit": "Orléans Métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/84170/download",
+   "credit": "SETRAM (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/81023/download",
+   "credit": "Saint-Étienne Métropole (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/84037/download",
+   "credit": "Le Havre Seine Métropole (ODbL)",
+   "terms": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  {
+   "url": "https://transport.data.gouv.fr/resources/84121/download",
+   "credit": "SIMOUV (Licence Ouverte)",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
   }
  ],
  "GB": [
@@ -203,6 +320,18 @@
    "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  ],
+ "TR": [
+  {
+   "url": "https://www.izmirmetro.com.tr/gtfs/rail-metro-gtfs.zip",
+   "credit": "İzmir Büyükşehir Belediyesi (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "url": "https://www.tramizmir.com/gtfs/rail-tramizmir-gtfs.zip",
+   "credit": "İzmir Büyükşehir Belediyesi (CC BY 4.0)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ],
  "US": [
   {
    "url": "https://cdn.mbta.com/MBTA_GTFS.zip",
@@ -223,6 +352,22 @@
    "url": "https://www.sdmts.com/google_transit_files/google_transit.zip",
    "credit": "San Diego MTS",
    "terms": "https://www.sdmts.com/business-center-developers/terms-and-conditions"
+  },
+  {
+   "url": "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip",
+   "credit": "SFMTA. Reproduced with permission granted by the City and County of San Francisco",
+   "terms": "https://www.sfmta.com/GTFS"
+  },
+  {
+   "url": "https://www.rtd-denver.com/files/gtfs/google_transit.zip",
+   "credit": "RTD Denver",
+   "terms": "https://www.rtd-denver.com/open-records/open-spatial-information/gtfs-realtime-license-agreement"
+  },
+  {
+   "url": "https://www.metrostlouis.org/Transit/google_transit.zip",
+   "credit": "Metro St. Louis",
+   "terms": "https://www.metrostlouis.org/developer-resources",
+   "metro": true
   }
  ]
 }
