@@ -250,6 +250,13 @@
    "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  ],
+ "LV": [
+  {
+   "url": "https://data.gov.lv/dati/dataset/6d78358a-0095-4ce3-b119-6cde5d0ac54f/resource/3f7719a3-cc74-416a-b3a6-d7933b0d655e/download/marsrutusaraksti06_2026.zip",
+   "credit": "Rīgas satiksme (CC0)",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+ ],
  "MY": [
   {
    "url": "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-rail-kl",
@@ -313,6 +320,13 @@
    "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
   }
  ],
+ "RS": [
+  {
+   "url": "https://data.gov.rs/sr/datasets/r/729be9a1-7ed9-453d-9a3d-68fa30f07529",
+   "credit": "Grad Beograd, data.gov.rs",
+   "terms": "https://data.gov.rs/sr/terms/"
+  }
+ ],
  "TH": [
   {
    "url": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip",
@@ -368,6 +382,21 @@
    "credit": "Metro St. Louis",
    "terms": "https://www.metrostlouis.org/developer-resources",
    "metro": true
+  },
+  {
+   "url": "https://web.mta.info/developers/data/nyct/subway/google_transit.zip",
+   "credit": "Metropolitan Transportation Authority, New York",
+   "terms": "https://www.mta.info/developers/terms-and-conditions"
+  },
+  {
+   "url": "https://www3.septa.org/developer/google_bus.zip",
+   "credit": "SEPTA",
+   "terms": "https://wwww.septa.org/license-agreement/"
+  },
+  {
+   "url": "https://developer.trimet.org/schedule/gtfs.zip",
+   "credit": "TriMet",
+   "terms": "https://developer.trimet.org/terms_of_use.shtml"
   }
  ]
 }
