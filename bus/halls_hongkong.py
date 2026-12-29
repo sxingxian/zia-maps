@@ -5,9 +5,8 @@ Department's 3D Indoor Map of MTR stations (free also for paid apps once it is n
     write: python3 bus/halls_hongkong.py write DIR OUT  lengths in decimetres; x along the platforms, z across, y up
 """
 import collections, json, math, os, re, sys, time, urllib.parse, urllib.request
-from shapely import affinity
+from shapely import affinity, force_2d, set_precision
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box, shape
-from shapely import force_2d
 from shapely.ops import linemerge, unary_union
 
 API = 'https://mapapi.hkmapservice.gov.hk/ogc/wfs/indoor/mtr_'
@@ -230,7 +229,7 @@ def station(name, feats, notes):
     d1 = lambda v: round(v * 10)
     line = lambda cs: [v for p in cs for v in (d1(p[0]), d1(p[1]))]
     def rings(g, least=2):
-        return [[line(q.exterior.coords[:-1])] + [line(h.coords[:-1]) for h in q.interiors if Polygon(h).area > .8] for q in parts(g.simplify(.15)) if q.area > least]
+        return [[line(q.exterior.coords[:-1])] + [line(h.coords[:-1]) for h in q.interiors if Polygon(h).area > .8] for q in parts(set_precision(g.simplify(.15).buffer(-.08, join_style=2), .1)) if q.area > least]  # a hair smaller, so that no hole touches the outline
     ground = next((n for n, ks in enumerate(order) if levels[ks[0]]['no'] == 'G'), None)
     out = []
     for n, ks in enumerate(order):
@@ -273,7 +272,7 @@ def station(name, feats, notes):
                     word = next((w for q, w in sells if u['g'].buffer(.5).contains(move(q))), '')
                 if not word:
                     word = 'Customer service' if any(q['kind'] == 'information' and u['g'].buffer(.8).contains(q['p']) and 'octopus' not in q['name'].lower() for q in pts if q['lev'] == k) else ''
-                rooms += [[word, line(q.exterior.coords[:-1])] for q in parts(u['g'].simplify(.15)) if q.area > 1]
+                rooms += [[word, line(q.exterior.coords[:-1])] for q in parts(u['g'].simplify(.15)) if q.area > 1 and (word or q.area < 1200)]  # more is a mall or a depot beside it
             if rooms:
                 p['rooms'] = rooms
             if lifts:
