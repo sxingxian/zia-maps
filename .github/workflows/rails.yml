@@ -104,6 +104,7 @@ jobs:
           pattern: rails-*
           merge-multiple: true
           path: new
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
       - name: The timetables of each country, on its lines
         shell: bash
         run: |
@@ -120,7 +121,7 @@ jobs:
             python bus/rails_times.py "$code" --rails "lines/${code,,}.json" --zips zips -o "times/${code,,}-times.json" | tee -a "$GITHUB_STEP_SUMMARY" || true
             rm -f zips/*.zip
           done
-          ls -l times
+          ls -l times/*-times.json # none at all is a fault of ours
       - uses: actions/upload-artifact@v4
         with:
           name: times
