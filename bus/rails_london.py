@@ -28,7 +28,7 @@ def mode(way):
 
 def numbered(rails, stops):
     """Puts the numbers in; how many stations got one."""
-    known = {m: [(plain(s["commonName"]), (s["lon"], s["lat"]), s["naptanId"]) for s in stops if m in s["modes"] and s["naptanId"].startswith(sign)] for m, sign in (("tube", "940GZZLU"), ("dlr", "940GZZDL"))}
+    known = {m: [(plain(s["commonName"]), (s["lon"], s["lat"]), s["naptanId"]) for s in stops if m in s["modes"] and s["naptanId"].startswith(sign)] for m, sign in (("tube", "940GZZ"), ("dlr", "940GZZDL"))}
     found = {}
     for way in rails["lines"]:
         m = mode(way)
