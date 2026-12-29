@@ -407,7 +407,7 @@ if __name__ == "__main__":
         print(*tags(a.tags))
     elif a.index:
         files = sorted(p for p in a.index.glob("??.json"))
-        areas = [{"name": p.stem, "file": p.name, "bytes": p.stat().st_size, "times": (p.parent / f"{p.stem}-times.json").exists()} for p in files]
+        areas = [{"name": p.stem, "file": p.name, "bytes": p.stat().st_size, "times": (p.parent / f"{p.stem}-times.json").exists(), "halls": (p.parent / f"{p.stem}-halls.json").exists()} for p in files]
         write(a.index / "index.json", {"format": 1, "made": int(datetime.now(timezone.utc).strftime("%Y%m%d")), "attribution": "© OpenStreetMap contributors", "areas": areas})
         print(f"{len(files)} countries, {sum(x['times'] for x in areas)} with timetables, {sum(x['bytes'] for x in areas) / 1e6:.1f} MB")
     else:

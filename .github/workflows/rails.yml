@@ -10,8 +10,11 @@ on:
     inputs:
       only:
         description: Only these, such as MY-SG HK-MO; the others stay as they were in the last release. Empty for all, none for only the timetables
+      halls:
+        description: Also fetch the plans of the stations of Hong Kong anew (490 small files)
+        type: boolean
   pull_request:
-    paths: [bus/rails.py, bus/rails_fetch.sh, bus/rails_times.py, bus/rails_feeds.json, bus/trains.py, bus/lines.py, bus/timetable.py, .github/workflows/rails.yml]
+    paths: [bus/rails.py, bus/rails_fetch.sh, bus/rails_times.py, bus/rails_feeds.json, bus/halls_hongkong.py, bus/trains.py, bus/lines.py, bus/timetable.py, .github/workflows/rails.yml]
 permissions:
   contents: read
 concurrency:
@@ -129,8 +132,25 @@ jobs:
           name: times
           path: times
           retention-days: 5
+  halls: # stations whose whole plan is public; they hardly ever change
+    if: inputs.halls || github.event.schedule == '0 20 5 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^shapely==' requirements.txt)
+      - run: python bus/halls_hongkong.py fetch plans
+      - run: mkdir halls && python bus/halls_hongkong.py write plans halls/hk-halls.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: halls
+          path: halls
+          retention-days: 5
   publish:
-    needs: [build, times]
+    needs: [build, times, halls]
     if: github.event_name != 'pull_request' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -154,6 +174,11 @@ jobs:
           name: times
           path: times
         continue-on-error: true # without new timetables the lines still go out
+      - uses: actions/download-artifact@v4
+        with:
+          name: halls
+          path: halls
+        continue-on-error: true # mostly those of the last release stay
       - name: Put together and publish
         run: |
           releases() { gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | sort_by(.tagName | split("-") | last | tonumber) | reverse | .[].tagName'; }
@@ -161,6 +186,8 @@ jobs:
           for old in $(releases | head -2 | tac); do gh release download "$old" -p '??.json' -D out --clobber; done # a country that failed or was not built this time stays as it was
           last=$(releases | head -1)
           [ -z "$last" ] || gh release download "$last" -p '??-times.json' -D out || true
+          [ -z "$last" ] || gh release download "$last" -p '??-halls.json' -D out || true
+          cp halls/??-halls.json out/ 2>/dev/null || true
           for f in new/??.json; do # a timetable says which station by its place in the list, so an old one does not fit new lines
             [ -f "$f" ] || continue
             code=$(basename "$f" .json); cp "$f" out/; rm -f "out/$code-times.json"
@@ -168,5 +195,5 @@ jobs:
           cp times/??-times.json out/ 2>/dev/null || true
           python bus/rails.py --index out | tee -a "$GITHUB_STEP_SUMMARY"
           version="$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER"
-          gh release create "rails-$version" out/* --latest=false --title "Rails $version" --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL). Timetables: bus/rails_feeds.json says from whom, and their terms."
+          gh release create "rails-$version" out/* --latest=false --title "Rails $version" --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL). Timetables: bus/rails_feeds.json says from whom, and their terms. Station plans of Hong Kong: Map from Lands Department, CSDI Portal."
           releases | tail -n +3 | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done # phones may still be fetching the one before
