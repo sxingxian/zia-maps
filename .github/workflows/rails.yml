@@ -108,8 +108,7 @@ jobs:
         run: |
           releases() { gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | sort_by(.tagName | split("-") | last | tonumber) | reverse | .[].tagName'; }
           mkdir out
-          old=$(releases | head -1)
-          [ -z "$old" ] || gh release download "$old" -p '??.json' -D out # a country that failed this time stays as it was
+          for old in $(releases | head -2 | tac); do gh release download "$old" -p '??.json' -D out --clobber; done # a country that failed or was not built this time stays as it was
           cp new/??.json out/
           python bus/rails.py --index out | tee -a "$GITHUB_STEP_SUMMARY"
           version="$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER"
