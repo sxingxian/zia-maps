@@ -9,7 +9,7 @@ Writes build/<level>.json and build/tiles/<level>-<z>-<x>-<y>.pbf, which package
 Layers: base (near only), water, green (kind: wood, park), built (n: house number), roads (c: class, name, b: bridge, t: tunnel),
 rails, names (kind, name, r: the lower, the sooner it shows; `line`: colour of a station's line).
 """
-import argparse, hashlib, json, os, pathlib, re, subprocess, tempfile, zlib
+import argparse, hashlib, json, os, pathlib, re, sqlite3, subprocess, tempfile, zlib
 
 import osmium
 import shapely
@@ -213,20 +213,25 @@ def shore(boundary, land, out):
 def tiles(folder, out, turned=False):
     (out / "tiles").mkdir(parents=True, exist_ok=True)
     for level, (first, last) in FLAT.items():
-        made = pathlib.Path(folder) / f"{level}.tiles"
+        made = pathlib.Path(folder) / f"{level}.mbtiles"  # one file: millions of small ones fill the disk
         layers = [a for f in sorted(pathlib.Path(folder).glob(f"{level}.*")) if f.is_file() for a in ("-L", f"{f.suffix[1:]}:{f}")]
-        subprocess.run(["tippecanoe", "-q", "-e", str(made), "-Z", str(first), "-z", str(last), "--no-tile-compression", "--no-feature-limit", "--no-tile-size-limit",
+        subprocess.run(["tippecanoe", "-q", "-o", str(made), "-Z", str(first), "-z", str(last), "--no-tile-compression", "--no-feature-limit", "--no-tile-size-limit",
                         "-r1", "--simplification=4", "--no-simplification-of-shared-nodes", "-b", "32", "-P", *layers], check=True)
-        found = []
-        for p in sorted(made.glob("*/*/*.pbf")):
-            z, x, y = int(p.parts[-3]), int(p.parts[-2]), int(p.stem)
+        found, db = [], sqlite3.connect(made)
+        # Open sea, or nothing but forest: such a tile comes again and again, and the wide map under it shows the same. In Canada they are most of all
+        plain = set(db.execute("SELECT zoom_level, tile_data FROM tiles WHERE length(tile_data) < 400 GROUP BY 1, 2 HAVING count(*) > 8")) if level == "near" else set()
+        for z, x, y, data in db.execute("SELECT zoom_level, tile_column, tile_row, tile_data FROM tiles ORDER BY 1, 2, 3"):
+            if (z, data) in plain:
+                continue
+            y = 2 ** z - 1 - y  # counted from the south there
             if turned:  # dateline.py turned the country half way round: back to where it lies
                 x = (x + 2 ** (z - 1)) % 2 ** z
             name = f"{level}-{z}-{x}-{y}.pbf"
-            data = p.read_bytes()
             (out / "tiles" / name).write_bytes(data)
             up = z - first
             found.append({"i": x >> up, "j": y >> up, "file": name, "bytes": len(zlib.compress(data)), "sha256": hashlib.sha256(data).hexdigest()})
+        db.close()
+        made.unlink()
         if not found:
             raise SystemExit(f"no {level} tiles")
         (out / f"{level}.json").write_text(json.dumps({"tiles": found}, separators=(",", ":")))

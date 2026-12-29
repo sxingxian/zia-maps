@@ -92,6 +92,17 @@ class Flat(unittest.TestCase):
         first = lambda d: [(t["i"], t["j"], t["sha256"]) for t in json.loads((self.t / d / "wide.json").read_text())["tiles"]]
         self.assertEqual(sorted(first("turned")), sorted(((i + 128) % 256, j, s) for i, j, s in first("build")))
 
+    def test_open_sea_is_left_to_the_wide_map(self):
+        (self.t / "sea.geojson").write_text(json.dumps({"features": [{"geometry": {"type": "Polygon", "coordinates": [[[W - .3, S - .3], [E, S - .3], [E, N], [W - .3, N], [W - .3, S - .3]]]}}]}))
+        subprocess.run([sys.executable, str(PIPE / "flat.py"), str(self.t / "town.osm"), "--boundary", str(self.t / "sea.geojson"), "--land", str(self.t / "land.geojson"), "-o", str(self.t / "sea")], check=True)
+        near = [t for t in json.loads((self.t / "sea/near.json").read_text())["tiles"] if "-14-" in t["file"]]
+        same = max(sum(t["sha256"] == o["sha256"] for o in near) for t in near)
+        self.assertLessEqual(same, 8)
+        self.assertLess(len(near), 200)  # about 300 lie there
+        have = {(t["file"], t["sha256"]) for t in near}
+        towns = [t["file"] for t in json.loads((self.t / "build/near.json").read_text())["tiles"] if "-14-" in t["file"] and t["bytes"] > 600]
+        self.assertTrue(towns and set(towns) <= {f for f, _ in have})
+
     def test_the_same_tiles_give_the_same_file(self):
         two = json.loads((self.t / "two/manifest.json").read_text())
         self.assertEqual([a["sha256"] for a in self.m["flat"]["archives"]], [a["sha256"] for a in two["flat"]["archives"]])
