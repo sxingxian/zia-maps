@@ -247,7 +247,7 @@ def station(name, feats, notes):
             solid_wall = []
             for g in parts(l['poly'].simplify(.15)):
                 for h in [g.exterior, *g.interiors]:
-                    if h is g.exterior or Polygon(h).intersects(unary_union(ways + wells[k])):
+                    if h is g.exterior or Polygon(h).area > 900 or Polygon(h).intersects(unary_union(ways + wells[k])):
                         solid_wall += parts(LineString(h.coords).difference(gone), 'LineString')
                     elif Polygon(h).area > .8:
                         cores.append(dict(lev=k, g=Polygon(h)))
