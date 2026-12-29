@@ -1,0 +1,172 @@
+# The metro, light rail and tram lines of every country that has some, as one release such as rails-2026.12.28-3.
+# Every week the timetables (rails_feeds.json) are put on those lines anew, without building the lines again.
+# On a pull request a few countries are built and checked, and nothing is published.
+name: Rails
+on:
+  schedule:
+    - cron: "0 20 5 * *" # 04:00 Singapore time on the 6th, after the maps and the roads
+    - cron: "30 18 * * 1" # 02:30 Singapore time on Tuesdays: only the timetables
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Only these, such as MY-SG HK-MO; the others stay as they were in the last release. Empty for all, none for only the timetables
+  pull_request:
+    paths: [bus/rails.py, bus/rails_fetch.sh, bus/rails_times.py, bus/rails_feeds.json, bus/trains.py, bus/lines.py, bus/timetable.py, .github/workflows/rails.yml]
+permissions:
+  contents: read
+concurrency:
+  group: rails-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
+      - id: list
+        env:
+          # shared by three countries; trams that cross borders; signs in other letters; lines looked at one by one
+          FEW: ${{ github.event_name == 'pull_request' && 'QA-SA-AE CZ LU GR TW MY-SG GB' || github.event.schedule == '30 18 * * 1' && 'none' || inputs.only }}
+        run: |
+          list=$(python bus/rails.py --jobs | jq -c --arg few "$FEW" '[.[] | select($few == "" or (.name as $n | $few | split(" ") | index($n)))]')
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+  build:
+    needs: jobs
+    if: needs.jobs.outputs.list != '[]'
+    strategy:
+      fail-fast: false # one country must not stop another
+      max-parallel: 8 # Geofabrik turns runners away when many download at once
+      matrix:
+        job: ${{ fromJSON(needs.jobs.outputs.list) }}
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      FROM: ${{ matrix.job.from }}
+      CODES: ${{ matrix.job.codes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        if: contains(fromJSON('["US", "RU", "FR", "DE", "CA", "JP"]'), matrix.job.name)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.* # sometimes 403
+          sudo apt-get -o Acquire::Retries=5 update -q && sudo apt-get -o Acquire::Retries=5 install -yq osmium-tool
+          pip install $(grep -E '^(osmium|shapely)==' requirements.txt)
+      - id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4 # reruns do not download again
+        with:
+          path: few.osm.pbf
+          key: rails2-${{ matrix.job.name }}-${{ steps.month.outputs.key }}-${{ hashFiles('bus/rails_fetch.sh') }}
+      - run: "[ -f few.osm.pbf ] || bus/rails_fetch.sh \"$FROM\" few.osm.pbf $CODES"
+      - name: The lines looked at one by one, from the newest release of trains.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir known
+          for code in ${CODES,,}; do
+            tag=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq "[.[] | select(.tagName | test(\"^trains-$code-[0-9]\"))] | max_by(.tagName | split(\"-\") | last | tonumber) | .tagName // empty")
+            [ -z "$tag" ] || gh release download "$tag" -p trains.json -O "known/$code.json"
+          done
+      - name: Build
+        shell: bash
+        run: |
+          python bus/rails.py few.osm.pbf $CODES -o out --known known | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$CODES" != GB ] || python bus/rails_london.py out/gb.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rails-${{ matrix.job.name }}
+          path: out
+          retention-days: 5
+  times:
+    needs: [jobs, build]
+    if: needs.jobs.result == 'success' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rails-*
+          merge-multiple: true
+          path: new
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
+      - name: The timetables of each country, on its lines
+        shell: bash
+        run: |
+          mkdir -p lines zips times new
+          tag=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | max_by(.tagName | split("-") | last | tonumber) | .tagName // empty')
+          [ -z "$tag" ] || gh release download "$tag" -p '??.json' -D lines
+          cp new/??.json lines/ 2>/dev/null || true
+          year=$(date -u -d '+20 days' +%Y) # some start a new file before the year does
+          for code in $(jq -r 'keys[]' bus/rails_feeds.json); do
+            [ -f "lines/${code,,}.json" ] || continue
+            jq -r --arg c "$code" --arg y "$year" '.[$c] | to_entries[] | "\(.key)\t\(.value.url | gsub("\\{year\\}"; $y))"' bus/rails_feeds.json | while IFS=$'\t' read -r n url; do
+              curl -sSLf --retry 3 --max-time 900 --max-filesize 1000000000 -A 'zia-maps timetables' -o "zips/$code-$n.zip" "$url" || echo "$code-$n: not there today"
+            done
+            python bus/rails_times.py "$code" --rails "lines/${code,,}.json" --zips zips -o "times/${code,,}-times.json" | tee -a "$GITHUB_STEP_SUMMARY" || true
+            rm -f zips/*.zip
+          done
+          ls -l times/*-times.json # none at all is a fault of ours
+      - uses: actions/upload-artifact@v4
+        with:
+          name: times
+          path: times
+          retention-days: 5
+  publish:
+    needs: [build, times]
+    if: github.event_name != 'pull_request' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install $(grep -E '^osmium==' requirements.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rails-*
+          merge-multiple: true
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: times
+          path: times
+        continue-on-error: true # without new timetables the lines still go out
+      - name: Put together and publish
+        run: |
+          releases() { gh release list --limit 1000 --exclude-drafts --json tagName --jq '[.[] | select(.tagName | test("^rails-[0-9]"))] | sort_by(.tagName | split("-") | last | tonumber) | reverse | .[].tagName'; }
+          mkdir -p out new times
+          for old in $(releases | head -2 | tac); do gh release download "$old" -p '??.json' -D out --clobber; done # a country that failed or was not built this time stays as it was
+          last=$(releases | head -1)
+          [ -z "$last" ] || gh release download "$last" -p '??-times.json' -D out || true
+          for f in new/??.json; do # a timetable says which station by its place in the list, so an old one does not fit new lines
+            [ -f "$f" ] || continue
+            code=$(basename "$f" .json); cp "$f" out/; rm -f "out/$code-times.json"
+          done
+          cp times/??-times.json out/ 2>/dev/null || true
+          python bus/rails.py --index out | tee -a "$GITHUB_STEP_SUMMARY"
+          version="$(date -u +%Y.%m.%d)-$GITHUB_RUN_NUMBER"
+          gh release create "rails-$version" out/* --latest=false --title "Rails $version" --notes "Built by commit $GITHUB_SHA. © OpenStreetMap contributors (ODbL). Timetables: bus/rails_feeds.json says from whom, and their terms."
+          releases | tail -n +3 | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done # phones may still be fetching the one before
